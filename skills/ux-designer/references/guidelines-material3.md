@@ -56,25 +56,25 @@ sets 48×48dp as the minimum target for any interactive element, whatever the si
 visible part. The check finds the interactive elements by role in the accessibility tree, as
 UX-4 counts them. Listener inspection through the Chrome DevTools Protocol's
 `DOMDebugger.getEventListeners` does not serve here, because React attaches its event
-listeners to the root container rather than to each element. The check then measures each
-element's hit area: the union of its border box and its declared target extension. Two
-declarations count as a target extension:
+listeners to the root container rather than to each element.
 
-- Material Web draws a touch-target element inside each control's shadow root, sized to the
-  minimum target, and the check reads its box through the open shadow root.
-- A component the app builds marks its extension with a `data-touch-target` attribute on the
-  element that draws it.
-
-The check reports a hit area narrower or shorter than 48 CSS pixels, citing M3-2 with the
-element and its size. A 24px icon inside a 48px icon button passes, because the button is the
-target.
+The check then hit-tests each element. It takes the 48×48 CSS-pixel square centred on the
+element's border box and samples nine points of it: the centre, the four corners and the
+four edge midpoints, each inset by 1 CSS pixel. At each point, `document.elementsFromPoint`
+lists the elements under the pointer, and the topmost must be the element, one of its
+descendants, or its shadow host. A sample point outside the viewport is skipped. The test
+reads the hit area the browser actually uses, so it needs no knowledge of how a control
+library draws its touch target and holds across library versions. The check reports an
+element that loses any sample point, citing M3-2 with the element and the element that
+received the hit. A 24px icon inside a 48px icon button passes, because the button receives
+every hit.
 
 A reviewer leaves these near misses alone:
 
 - A link inside a run of text, whose target is the line it sits on; WCAG 2.2 success
   criterion 2.5.8 exempts inline targets as well.
-- A control whose visible part is small but whose declared target extension reaches 48 CSS
-  pixels. The check passes it, and a reviewer does not ask for a larger visual.
+- A control whose visible part is small but whose hit area reaches 48 CSS pixels in each
+  direction. The check passes it, and a reviewer does not ask for a larger visual.
 - An element that takes focus only from a script, with `tabindex="-1"` and no interactive
   role, such as a heading that receives focus after navigation.
 

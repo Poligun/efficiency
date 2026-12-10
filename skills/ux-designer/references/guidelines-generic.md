@@ -28,13 +28,14 @@ is the interface between this skill and those checks. IDs follow three conventio
 - An app's own guidelines, such as instaload's ADR 0040, form a layer on top of these files:
   they refine a rule for that app and never redefine its ID.
 
-Each rule's `Enforced by:` line names what enforces it. A check is a program that runs
-inside the screenshot suite on every state at every supported form factor. A lint reads the
-source and runs where no browser is needed. A rule marked judgment has no program behind it:
-the designer applies it in the structure pass and in review, and a defect that review finds
-becomes a check once it is measurable. Each rule ends with the near misses a reviewer leaves
-alone. [check_guidelines.py](../scripts/check_guidelines.py) verifies that both guideline
-files agree with the rule table of ADR 0046 and that every rule carries its near misses.
+Each rule's `Enforced by:` line names what enforces it. A check is a program that runs inside
+the screenshot suite on every state at every supported form factor and locale. A lint reads
+the source and runs where no browser is needed. A rule marked judgment has no program behind
+it: the designer applies it in the structure pass and in review, and a defect that review
+finds becomes a check once it is measurable. Each rule ends with the near misses a reviewer
+leaves alone. [check_guidelines.py](../scripts/check_guidelines.py) verifies that both
+guideline files agree with the rule table of ADR 0046 and that every rule carries its near
+misses.
 
 ## Form factors
 
@@ -58,30 +59,41 @@ there through its own ADR. A page's state table names the form factors the page 
 popup is a different surface: it has a fixed size, such as an extension popup's, and the
 suite measures it at that size alone.
 
-Every check runs in the source locale, `en`. UX-1 and UX-2 also run in every other locale,
-including a generated pseudo-locale that lengthens every string by about 40%. The
-pseudo-locale has no goldens; it lets those two checks measure each layout against longer
-translations before any translation exists. UX-3 and UX-4 count words and repetitions of the
-source text, so they run in `en` only.
+Every check runs in every locale, including a generated pseudo-locale that lengthens every
+string by about 40%. The pseudo-locale has no goldens; it lets the checks measure each layout
+against longer translations before any translation exists. UX-3 and UX-4 are the two
+exceptions: they count words and repetitions of the source text, so they run in the source
+locale, `en`, only.
 
 ## Inventory budget
 
 The screenshot suite writes three counts per state into a committed inventory file, and
 UX-4 holds each state to the maximums in this section. The suite takes the counts from an
 inventory run that renders each state once more with an instrumented catalog provider. The
-provider records the ID of every message it formats and marks each formatted string with
-that ID in invisible characters, so the check can locate every message in the DOM, in text
-or in an attribute. The check strips the markers before it counts. The counts are defined as
-follows:
+provider wraps every string it formats in two invisible markers, so the check can locate each
+message in the DOM, in text or in an attribute:
+
+- The start marker is U+E0001 LANGUAGE TAG, then the message ID spelled in the tag
+  characters U+E0020 to U+E007E, one per ASCII character, then U+E007F CANCEL TAG.
+- The end marker is a lone U+E007F CANCEL TAG.
+
+These code points are default-ignorable, so the browser draws nothing for them, and the
+scheme requires message IDs in printable ASCII. A rich-text message that the renderer splits
+across several text nodes keeps its start marker in the first node and its end marker in the
+last. The check reads the state's text in document order and pairs each end marker with the
+nearest open start marker, so a split or nested message resolves to its own ID. A message in
+an attribute carries both markers in one value. UX-3, UX-4 and every other comparison of
+text strip the markers before reading the text. The counts are defined as follows:
 
 - Interactive elements: nodes of the accessibility tree, read through the Chrome DevTools
   Protocol's `Accessibility.getFullAXTree`, whose role is interactive, such as `button`,
   `link`, `checkbox`, `switch`, `tab`, `menuitem`, `textbox`, `combobox` or `slider`. A
   control drawn in shadow DOM appears once in that tree, so it counts once.
-- Messages: distinct message IDs the provider records in the state.
-- Words: word segments of the formatted text of each distinct message, counted with
-  `Intl.Segmenter` at word granularity in `en`, keeping the segments whose `isWordLike` is
-  true.
+- Messages: distinct message IDs whose markers the check finds in the counted DOM, after the
+  exclusions below.
+- Words: word segments of the text between the markers of each counted message, taken from
+  its first occurrence and counted with `Intl.Segmenter` at word granularity in `en`, keeping
+  the segments whose `isWordLike` is true.
 
 Three exclusions apply to every count. First, a subtree hidden by `display: none`, the
 `hidden` attribute, `inert` or `aria-hidden="true"` does not count. Second, the component
@@ -131,13 +143,16 @@ The thirteen generic rules follow in ID order.
 Enforced by: check `overflow`.
 
 Every text element shows its whole content inside its own box at every form factor and in
-every locale. The check walks each element that holds visible text and tests it two ways,
-with a tolerance of 1 CSS pixel for subpixel rounding:
+every locale. The check walks each element that holds visible text and tests each axis on its
+own terms, with a tolerance of 1 CSS pixel for subpixel rounding:
 
-- The element is clipped when its `scrollWidth` or `scrollHeight` exceeds its client size
-  while its `overflow` hides the excess.
-- The element overflows when a rectangle from `Range.getClientRects()` over its text extends
-  past the element's content box, which catches text that spills out visibly.
+- Inline axis: the element overflows when a rectangle from `Range.getClientRects()` over its
+  text extends past the inline start or end of its content box, and it is clipped when its
+  `scrollWidth` exceeds its client width while its `overflow` hides the excess.
+- Block axis: the element fails when its `scrollHeight` exceeds its client height, whether
+  its `overflow` hides the excess or lets it show. The block axis does not use range
+  rectangles, because they measure the glyphs' content area, which exceeds the line box
+  under a tight line height, such as CJK text in the title-large type role.
 
 Each finding names the state, the form factor, the locale, the element and the excess in CSS
 pixels, and cites UX-1. Most findings come from the pseudo-locale run, because English copy
@@ -157,13 +172,15 @@ A reviewer leaves these near misses alone:
 Enforced by: check `overlap`.
 
 No text run is drawn over another, and no text or control is drawn over a control. The check
-collects the boxes of every visible text run and every interactive element in a state,
-intersects each pair, and reports a pair whose intersection has a nonzero area. Each finding
-cites UX-2 with both elements and the size of the overlap in CSS pixels. A pair in which one
-element is a DOM ancestor of the other, such as a button and its label, is not compared.
-Geometric containment earns no exemption, so a badge drawn inside the box of a switch it is
-not part of still fails. A badge drawn across the switch beside it is the defect that
-produced this rule.
+collects the boxes of every visible text run and every interactive element in a state. A text
+run's box takes its inline extent from `Range.getClientRects()` and its block extent from the
+line box, the computed `line-height` centred on the rectangle, for the reason UX-1 gives. The
+check intersects each pair and reports a pair whose intersection has a nonzero area. Each
+finding cites UX-2 with both elements and the size of the overlap in CSS pixels. A pair in
+which one element is a DOM ancestor of the other, such as a button and its label, is not
+compared. Geometric containment earns no exemption, so a badge drawn inside the box of a
+switch it is not part of still fails. A badge drawn across the switch beside it is the defect
+that produced this rule.
 
 The check reads two kinds of declared marker:
 
@@ -190,10 +207,13 @@ A sentence repeated down a screen adds reading time without adding information. 
 belongs once, at the level of the region it describes. The check runs in `en` on the
 inventory run of UX-4 and applies these definitions:
 
-- A run of static text is the rendered text of one element that resolves from a catalog
-  message, after the message's arguments are filled in.
-- A run is sentence-length when it holds six words or more, counted as `Intl.Segmenter` word
-  segments whose `isWordLike` is true.
+- A run of static text is the text between one pair of markers, with the message's
+  arguments filled in and the markers stripped.
+- A run is sentence-length when its message's own words number six or more. The own words
+  are the `en` source template with every argument removed, rich-text tags dropped but their
+  content kept, and only the `other` branch of a plural or select kept, counted as
+  `Intl.Segmenter` word segments whose `isWordLike` is true. Arguments are data, so "Shared
+  by {name}" holds two words however long the names are.
 - Two runs are the same text when they are equal after trimming, collapsing each run of
   whitespace to one space and folding case. Punctuation and digits stay, so "Finds the bodies
   in analyzed photos." and "Finds the bodies in analyzed photos" differ.
@@ -202,9 +222,8 @@ The check reports two patterns, each citing UX-3 with the text or the message ID
 count:
 
 - The same sentence-length run appears three or more times in one state.
-- One message ID renders three or more times in one state with sentence-length text each
-  time, even when its arguments differ per item, so a per-item argument does not hide the
-  repetition.
+- One sentence-length message ID renders three or more times in one state, even when its
+  arguments differ per item, so a per-item argument does not hide the repetition.
 
 A state that shows a collection supplies at least three items in its fixture, so a sentence
 repeated per item shows up in the count. The recorded case is a six-word helper sentence
@@ -217,8 +236,8 @@ A reviewer leaves these near misses alone:
   threshold.
 - User data that repeats, such as two files with the same name; data does not resolve from
   the catalog.
-- A message whose template holds no words of its own and only places an argument, such as a
-  user's caption; its text is data.
+- A message whose own words fall under six, such as "Shared by {name}", however long its
+  arguments make the rendered text; the arguments are data.
 
 ### UX-4: A state stays within the inventory budget of interactive elements, messages and words
 
@@ -231,10 +250,18 @@ copy shows in the PR's diff. It reports a state over budget, citing UX-4 with th
 form factor, the count and the maximum.
 
 A state over budget fails until the design note proposes a restructure or the owner waives
-the excess. A waiver is an owner-approved entry in the surface's committed list of known
-findings. The entry names the rule ID, the state, the form factor, the count it waives and
-the design note that records the reason. The check accepts the state up to the waived count,
-so a further rise fails again.
+the excess. A waiver is a row in the surface's committed known-findings file, whose path the
+repository's design seam file, `.claude/design.md`, names. The row holds these fields:
+
+- the rule ID, UX-4
+- the state
+- the form factor
+- the locale
+- the waived value, one count with its new maximum
+- a link to the design note that records the reason
+- the date of the owner's approval
+
+The check accepts the state up to the waived value, so a further rise fails again.
 
 A reviewer leaves these near misses alone:
 
@@ -248,16 +275,16 @@ A reviewer leaves these near misses alone:
 Enforced by: check `contrast`.
 
 Every text run and every control meets WCAG 2.2 level AA contrast in the light and the dark
-colour scheme. Text needs 4.5:1 against its background, and large text needs 3:1; large
-means at least 24 CSS pixels, or at least 18.66 CSS pixels in bold. Success criterion 1.4.11
-requires 3:1 against the adjacent colour for the visual information needed to identify a control
-or its state, such as a text field's outline, a switch's track and handle, or a checkbox's
-box. A control whose label identifies it, such as a text button, needs no boundary contrast:
-its label is text and takes the text thresholds. The check resolves each foreground and its
-effective background by compositing the backgrounds of the element's ancestors, computes the
-ratio, and reports a pair under its threshold, citing UX-5 with both colours, the ratio and
-the scheme. Text over an image or a gradient has no single background, so the check reports
-it as unmeasured and the designer judges it.
+colour scheme. Text needs 4.5:1 against its background, and large text needs 3:1; large means
+at least 24 CSS pixels, or at least 18.66 CSS pixels in bold. Success criterion 1.4.11
+requires 3:1 against the adjacent colour for the visual information needed to identify a
+control or its state, such as a text field's outline, a switch's track and handle, or a
+checkbox's box. A control whose label identifies it, such as a text button, needs no boundary
+contrast: its label is text and takes the text thresholds. The check resolves each foreground
+and its effective background by compositing the backgrounds of the element's ancestors,
+computes the ratio, and reports a pair under its threshold, citing UX-5 with both colours, the
+ratio and the scheme. Text over an image or a gradient has no single background, so the check
+reports it as unmeasured and the designer judges it.
 
 A reviewer leaves these near misses alone:
 
@@ -279,7 +306,9 @@ physical horizontal forms below, and cites UX-6 with the logical replacement for
 | `left`, `right` | `inset-inline-start`, `inset-inline-end` |
 | `border-left`, `border-right` and their longhands | `border-inline-start`, `border-inline-end` |
 | `border-top-left-radius` and the other physical corners | `border-start-start-radius` and the other logical corners |
-| `text-align: left`, `float: right`, `clear: left` | `text-align: start`, `float: inline-end`, `clear: inline-start` |
+| `text-align: left` and `right` | `text-align: start` and `end` |
+| `float: left` and `right` | `float: inline-start` and `inline-end` |
+| `clear: left` and `right` | `clear: inline-start` and `inline-end` |
 | a four-value `margin`, `padding` or `inset` whose second and fourth values differ | `margin-block` with `margin-inline: <start> <end>`, and the same for `padding` and `inset` |
 | Tailwind `ml-*`, `mr-*`, `pl-*`, `pr-*` | `ms-*`, `me-*`, `ps-*`, `pe-*` |
 | Tailwind `left-*`, `right-*` | `start-*`, `end-*` |

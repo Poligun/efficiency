@@ -15,3 +15,8 @@ it.
   `project-manager` skill). Both, with **requirements**, **screen map**, **scope** and
   **design seam**, are defined in
   [skills/product-manager/meta/glossary.md](skills/product-manager/meta/glossary.md).
+- **Design note**, **structure pass**, **mock**, **state table**, **golden**,
+  **workbench comment** and **known-findings file**: the UX designer's terms, which the
+  product-manager skill's seam template and handoff also use; defined, with the UX
+  designer's **review mode**, in
+  [skills/ux-designer/meta/glossary.md](skills/ux-designer/meta/glossary.md).

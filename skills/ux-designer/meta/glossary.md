@@ -1,0 +1,39 @@
+# Glossary
+
+The terms below belong to the `ux-designer` skill. Instaload's ADR 0046 (the design
+workflow) is their source. The terms this skill shares with the `product-manager` skill,
+such as requirements, screen map, scope, design seam and design pass, are defined once in
+[product-manager/meta/glossary.md](../../product-manager/meta/glossary.md).
+
+- **Design note**: an epic's design document,
+  `docs/design/<epic>-<slug>/design-note.md`, holding the structure pass, the states of
+  each screen, the interactions, the components, the copy placeholders, the inventory
+  estimate, the rule self-check and the owner's notes. Its shape is
+  [references/design-note-template.md](../references/design-note-template.md).
+- **Structure pass**: the step that precedes any mock (rule UX-11). It records, for every
+  region the epic places or sits beside, whether the region is new, stays, moves or goes,
+  and checks each region against the scope it reads (UX-10), entity links (UX-12), text
+  beyond labels and status (UX-9) and the inventory budget (UX-4).
+- **Mock**: one state of a screen built from the component layer with fixture props and
+  no side effects, registered as a row of a state table. The approved mock is production
+  presentational code that the wiring tasks build on.
+- **State table**: a surface's declarative list of the states the screenshot suite
+  captures, each with its mounted component, fixtures, the steps before the capture and
+  the supported form factors.
+- **Golden**: the committed screenshot of one state at one form factor, colour scheme and
+  locale, on one platform.
+- **Placeholder**: a catalog message whose id the designer declares, following copy.md's
+  `screen.part.name.kind` convention, and whose text the copy sub-session writes.
+- **Workbench comment**: a note the owner attaches to one element of one state at one
+  form factor in the workbench. The comment file in the design directory stores it; the
+  designer marks it addressed with a one-line reply, and only the owner closes it. The
+  format is in the product-manager skill's
+  [references/design-seam.md](../../product-manager/references/design-seam.md).
+- **Known-findings file**: a surface's committed list of check findings that the owner
+  has waived, such as a UX-4 excess, each row with its rule ID, state, form factor,
+  locale, waived value, design-note link and approval date. A check accepts a waived
+  finding up to the waived value; review mode reports it as known, not new.
+- **Review mode**: the skill's second mode, which reads a shipped surface's state table,
+  goldens, inventory, check results and known findings, reports each finding by rule ID
+  with what caught it, and proposes `type/bug` issues for defects and `type/idea` issues
+  for restructures. It edits nothing.

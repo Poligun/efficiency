@@ -58,16 +58,33 @@ UX-4 counts them. Listener inspection through the Chrome DevTools Protocol's
 `DOMDebugger.getEventListeners` does not serve here, because React attaches its event
 listeners to the root container rather than to each element.
 
-The check then hit-tests each element. It takes the 48×48 CSS-pixel square centred on the
-element's border box and samples nine points of it: the centre, the four corners and the
-four edge midpoints, each inset by 1 CSS pixel. At each point, `document.elementsFromPoint`
-lists the elements under the pointer, and the topmost must be the element, one of its
-descendants, or its shadow host. A sample point outside the viewport is skipped. The test
-reads the hit area the browser actually uses, so it needs no knowledge of how a control
-library draws its touch target and holds across library versions. The check reports an
-element that loses any sample point, citing M3-2 with the element and the element that
-received the hit. A 24px icon inside a 48px icon button passes, because the button receives
-every hit.
+The check skips three kinds of element before it hit-tests:
+
+- An inert element, and an element behind an open modal, which is one in the browser's top
+  layer or marked `aria-modal="true"`.
+- A disabled control: one with `disabled`, with `aria-disabled="true"` or with
+  `pointer-events: none`, as UX-5 exempts it.
+- An element with no visible rectangle, as defined below.
+
+The check then hit-tests each remaining element at nine sample points around the centre of
+its border box, each point inset by 1 CSS pixel:
+
+- the centre
+- the four edge midpoints of the 48×48 CSS-pixel square centred there
+- four points at 45° on the circle inscribed in that square, 23 CSS pixels from the centre,
+  in place of the square's corners, so a round control's `border-radius` does not cost it a
+  sample
+
+The element's visible rectangle bounds the samples. It is the element's box clipped by every
+scroll ancestor and by the viewport, minus any sticky or fixed overlay that the component
+layer marks with `data-overlay`, such as a top app bar. A sample point outside the visible
+rectangle is skipped, not failed. At each remaining point, `document.elementsFromPoint` lists
+the elements under the pointer, and the topmost must be the element, one of its descendants,
+or its shadow host. The test reads the hit area the browser actually uses, so it needs no
+knowledge of how a control library draws its touch target and holds across library
+versions. The check reports an element that loses any sample point, citing M3-2 with the
+element and the element that received the hit. A 24px icon inside a 48px icon button passes,
+because the button receives every hit.
 
 A reviewer leaves these near misses alone:
 
@@ -77,6 +94,9 @@ A reviewer leaves these near misses alone:
   direction. The check passes it, and a reviewer does not ask for a larger visual.
 - An element that takes focus only from a script, with `tabindex="-1"` and no interactive
   role, such as a heading that receives focus after navigation.
+- A disabled control, which the check skips.
+- A control partly scrolled out of view or partly under a marked overlay, whose hidden
+  samples the check skips.
 
 ### M3-3: Scrolling goes through the `Scrollable` primitive; no native scroll bar shows
 

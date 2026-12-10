@@ -77,13 +77,14 @@ message in the DOM, in text or in an attribute:
   characters U+E0020 to U+E007E, one per ASCII character, then U+E007F CANCEL TAG.
 - The end marker is a lone U+E007F CANCEL TAG.
 
-These code points are default-ignorable, so the browser draws nothing for them, and the
-scheme requires message IDs in printable ASCII. A rich-text message that the renderer splits
-across several text nodes keeps its start marker in the first node and its end marker in the
-last. The check reads the state's text in document order and pairs each end marker with the
-nearest open start marker, so a split or nested message resolves to its own ID. A message in
-an attribute carries both markers in one value. UX-3, UX-4 and every other comparison of
-text strip the markers before reading the text. The counts are defined as follows:
+These code points are default-ignorable, so the browser draws nothing for them, and the scheme
+requires message IDs in printable ASCII. A rich-text message that the renderer splits across
+several text nodes keeps its start marker in the first node and its end marker in the last.
+The check reads the state's text in the order of the flattened tree, with shadow roots and
+slots resolved, and pairs each end marker with the nearest open start marker, so a split or
+nested message resolves to its own ID. A message in an attribute carries both markers in one
+value. UX-3, UX-4 and every other comparison of text strip the markers before reading the
+text. The counts are defined as follows:
 
 - Interactive elements: nodes of the accessibility tree, read through the Chrome DevTools
   Protocol's `Accessibility.getFullAXTree`, whose role is interactive, such as `button`,
@@ -174,13 +175,13 @@ Enforced by: check `overlap`.
 No text run is drawn over another, and no text or control is drawn over a control. The check
 collects the boxes of every visible text run and every interactive element in a state. A text
 run's box takes its inline extent from `Range.getClientRects()` and its block extent from the
-line box, the computed `line-height` centred on the rectangle, for the reason UX-1 gives. The
-check intersects each pair and reports a pair whose intersection has a nonzero area. Each
-finding cites UX-2 with both elements and the size of the overlap in CSS pixels. A pair in
-which one element is a DOM ancestor of the other, such as a button and its label, is not
-compared. Geometric containment earns no exemption, so a badge drawn inside the box of a
-switch it is not part of still fails. A badge drawn across the switch beside it is the defect
-that produced this rule.
+line box, the computed `line-height` centred on the rectangle, for the reason UX-1 gives;
+`line-height: normal` resolves to the height of the range rectangle. The check intersects each
+pair and reports a pair whose intersection has a nonzero area. Each finding cites UX-2 with
+both elements and the size of the overlap in CSS pixels. A pair in which one element is a DOM
+ancestor of the other, such as a button and its label, is not compared. Geometric containment
+earns no exemption, so a badge drawn inside the box of a switch it is not part of still fails.
+A badge drawn across the switch beside it is the defect that produced this rule.
 
 The check reads two kinds of declared marker:
 

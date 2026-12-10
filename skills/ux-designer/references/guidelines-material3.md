@@ -1,0 +1,210 @@
+# Material 3 guidelines
+
+This file holds the Material 3 rules of the `ux-designer` skill, M3-1 to M3-6: the rules for
+an app whose design system is [Material 3](https://m3.material.io), whatever control library
+renders it. The generic rules, the conventions for rule IDs, the form factors and the
+inventory budget live in [guidelines-generic.md](guidelines-generic.md).
+
+The readers are the UX designer, the reviewer of a design PR, and the engineer who
+implements a check, as in the generic file. This file applies to an app with two properties.
+The app styles every surface through the Material 3 system tokens, the `--md-sys-*` custom
+properties. It also keeps a component layer: one package of components that screens import,
+which wraps the control library in one place and builds the components the library lacks
+over the tokens (instaload's ADR 0045 records that layer for one app).
+
+## Rule IDs and enforcement
+
+The M3 family follows the conventions in the generic file's
+[Rule IDs and enforcement](guidelines-generic.md#rule-ids-and-enforcement): an ID is never
+renumbered or reused, a new rule takes the next number in its family, and the rule table of
+instaload's ADR 0046 is the interface between these rules and the checks that cite them. An
+M3 ID appears in this file only, and a UX ID in the generic file only.
+
+## Rules
+
+The six Material 3 rules follow in ID order.
+
+### M3-1: Gaps and padding sit on the 4dp grid
+
+Enforced by: check `spacing-grid`.
+
+Material 3 aligns
+[spacing](https://m3.material.io/foundations/layout/understanding-layout/spacing) to a grid
+of 4dp increments, and at device scale factor 1 a dp is one CSS pixel. The check reads the
+computed `padding`, `margin`, `gap`, `row-gap` and `column-gap` of every visible element the
+app renders, and reports a nonzero value that is not a multiple of 4 CSS pixels. Each finding
+cites M3-1 with the element, the property and the value. Spacing utilities on the app's token
+scale produce multiples of 4 by construction, so a finding usually traces to an arbitrary
+value (M3-4) or a hand-written style.
+
+A reviewer leaves these near misses alone:
+
+- Border widths and outline offsets, such as a 1px divider, which are neither gaps nor
+  padding.
+- Positions that result from centring or from line height, such as a 20px label centred in a
+  48px row; the check reads declared spacing, not measured offsets.
+- Spacing inside a control library's shadow DOM, which the app does not set and the check
+  does not reach.
+
+### M3-2: An interactive target is at least 48×48 CSS pixels
+
+Enforced by: check `target-size`.
+
+Material 3's
+[accessibility guidance](https://m3.material.io/foundations/accessible-design/accessibility-basics) sets 48×48dp
+as the minimum target for any interactive element, whatever the size of its visible part.
+The check measures the hit area of every interactive element, which is its border box
+together with any target extension the component declares, and reports a hit area narrower
+or shorter than 48 CSS pixels. Each finding cites M3-2 with the element and its size. A 24px
+icon inside a 48px icon button passes, because the button is the target.
+
+A reviewer leaves these near misses alone:
+
+- A link inside a run of text, whose target is the line it sits on; WCAG 2.2 success
+  criterion 2.5.8 exempts inline targets as well.
+- A control whose visible part is small but whose declared target extension reaches 48 CSS
+  pixels. The check passes it, and a reviewer does not ask for a larger visual.
+- An element that takes focus only from a script, with `tabindex="-1"` and no pointer
+  handler, such as a heading that receives focus after navigation.
+
+### M3-3: Scrolling goes through the `Scrollable` primitive; no native scroll bar shows
+
+Enforced by: check `native-scrollbar`, lint `overflow-primitive`.
+
+A scrolling region uses the component layer's `Scrollable` primitive, which hides the
+browser's scroll bar and draws the app's scroll indicator from the system tokens. The rule is
+an addition to the Material 3 specification: the browser's scroll bar differs by browser and
+platform and takes no colour from the tokens, so it breaks the surface in one scheme or the
+other. The lint rejects `overflow: auto` and `overflow: scroll` on either axis, and the
+utility classes that compile to them, outside the primitive's own source. The check finds, in
+each rendered state, every element whose content exceeds its box on a scrolling axis and that
+shows a scroll bar, measured as a nonzero difference between its offset size and its client
+size. Findings from both cite M3-3. The check also catches the document's own scroll bar,
+which no source line declares.
+
+A reviewer leaves these near misses alone:
+
+- `overflow: hidden` and `overflow: clip`, which clip without scrolling, as at a card's
+  rounded corners.
+- A multi-line text field, whose scrolling belongs to the native control. The component layer
+  styles that scroll bar, and the check skips form controls.
+
+### M3-4: Colour, shape, spacing and type come from the system tokens
+
+Enforced by: lint `tokens-only`.
+
+Material 3 expresses a design as
+[tokens](https://m3.material.io/foundations/design-tokens/overview): colour roles, a shape
+scale and a type scale, published as `--md-sys-*` custom properties, together with the
+spacing scale of M3-1. The app's token stylesheet writes the values for both colour schemes
+and maps them into its utility classes, so a change to one token re-themes every surface.
+The lint reads UI source outside that stylesheet and rejects literal values for the four
+kinds: a hex, `rgb()`, `hsl()` or named colour, a pixel radius, a font size or family, a
+spacing length, and utility classes with arbitrary values such as `bg-[#fff]` or `p-[13px]`.
+Each finding cites M3-4 and names the token the value should use.
+
+A reviewer leaves these near misses alone:
+
+- `transparent`, `currentColor`, `inherit` and zero.
+- Layout sizes with no token behind them: a column width, a maximum line length, a
+  percentage or an aspect ratio.
+- The token stylesheet itself, where the literal values live.
+
+### M3-5: A screen imports the app's component layer only
+
+Enforced by: lint `component-layer-only`.
+
+A screen builds its interface from the app's component layer and nothing below it. Because
+the layer wraps the control library in one place, a change of library or a fix to one
+component lands in one package. The lint reads each screen module and rejects an import from
+the control library or from another UI component library, and a custom element of the
+library named directly in markup, such as an `md-` element. Each finding cites M3-5.
+
+A reviewer leaves these near misses alone:
+
+- The component layer's own modules, which are the one place the library is imported.
+- Libraries that render nothing, such as formatting, the message catalog's runtime or state
+  management.
+- Plain HTML elements used for layout, such as `div` and `section`; they are not imports.
+
+### M3-6: Component choice and containment follow the Material 3 specification
+
+Enforced by: judgment.
+
+The Material 3 specification describes each component by the job it does. A screen that
+departs from Material 3 usually picked a component for its look rather than its job, or put
+content in a container that the content did not need. The recorded case is a set of
+pipelines shown as cards with no way to collapse them. The designer applies this rule in
+the structure pass and again in review, using the guidance below, and cites the component's page on m3.material.io for any
+decision the guidance does not settle.
+
+A reviewer leaves these near misses alone:
+
+- A component the specification lacks, built by the app over the tokens, such as a dense
+  grid of posts. The app sets its density, and the review judges the component against the
+  nearest Material 3 component rather than against a missing page.
+- A departure that the app's own guidelines record with a reason.
+
+#### Lists, cards and tables
+
+Choose the collection component by what the user does with the items:
+
+- Use a [list](https://m3.material.io/components/lists/guidelines) when the items share one
+  structure and the user scans them or picks one: jobs, files, profiles and settings are
+  lists.
+- Use a table when the user compares more than about three attributes across the items, or
+  sorts by them.
+- Use [cards](https://m3.material.io/components/cards/guidelines) when each item is one
+  subject with its own content and actions, the items differ in kind or carry media, or the
+  user acts on each item as a whole by opening, dragging or dismissing it.
+- Never nest a card inside a card; a group inside a card is a list or a section with a
+  heading.
+
+A homogeneous collection drawn as cards repeats a border, an elevation and padding per item
+without adding information, and it fits fewer items above the fold than a list of the same
+items.
+
+#### Containment
+
+Group content by the lightest means that makes the grouping clear, in this order:
+
+1. Use proximity and the spacing scale to separate groups.
+2. Add a heading or a divider when the groups need names or a visible boundary.
+3. Add a container, starting with a tonal surface from the surface-container colour roles
+   and moving to an outlined or elevated card only when the group needs to stand out.
+
+A container is warranted when the group reads as one unit distinct from its neighbours: the
+user acts on it as a whole, it scrolls on its own, or it sits at the same level as unrelated
+content. A region holds one level of containers at most.
+
+#### Collapsible sections
+
+Make a section collapsible when it repeats a block of detail per item and the user needs that
+detail for one item at a time. The section follows this pattern:
+
+- Each item shows a one-line summary: its name, its status and the one count that matters.
+- The summary row ends in an icon button that expands the detail beneath it and reports its
+  state through `aria-expanded`.
+- An item that needs attention, such as one with an error or one that is running, starts
+  expanded; the rest start collapsed.
+- When the summary already carries everything the user acts on, the detail goes and the
+  section stays a plain list.
+
+#### Actions and selection
+
+Match each control to the job the specification assigns it:
+
+- Give a region at most one filled
+  [button](https://m3.material.io/components/all-buttons), for its primary action; use tonal
+  or outlined buttons for secondary actions and text buttons for low-emphasis actions and
+  dialog actions.
+- Use a switch for a setting that applies at once, and a checkbox for selecting items or for
+  a setting applied when a form is submitted.
+- Use filter chips to narrow a collection, and
+  [segmented buttons](https://m3.material.io/components/segmented-buttons/guidelines) to
+  choose among two to five options of one view.
+- Use a [navigation bar](https://m3.material.io/components/navigation-bar/guidelines) of
+  three to five destinations at compact width, a navigation rail or drawer at medium width
+  and wider, and tabs for peer views within one screen rather than for app destinations.
+- Use a snackbar for brief feedback on an action, with one action at most, and a dialog only
+  when the user must decide before continuing.

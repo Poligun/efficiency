@@ -1,0 +1,381 @@
+# Generic UX guidelines
+
+This file holds the generic rules of the `ux-designer` skill, UX-1 to UX-13: the rules every
+app on the design workflow follows, whatever its component library. The Material 3 rules,
+M3-1 to M3-6, live in [guidelines-material3.md](guidelines-material3.md), and the copy rules
+behind UX-13 live in [copy.md](copy.md). This file also fixes the form factors the checks run
+at and the inventory budget behind UX-4.
+
+The readers are the UX designer who writes the design note and the mocks, the reviewer of a
+design PR, and the engineer who implements a check. Its prerequisite is the workflow of
+instaload's [ADR 0046](https://github.com/Poligun/instaload/blob/main/docs/adr/0046-design-workflow.md):
+a mock is production presentational code rendered as one row of a surface's state table,
+every string comes from a message catalog, and each app keeps a screen map of its regions and
+the scope each region depends on.
+
+## Rule IDs and enforcement
+
+Every rule carries an ID from one of two families: UX for the generic rules and M3 for the
+Material 3 rules. The families are shared with the checks of every app on this workflow. A
+check's failure message cites the ID of the rule it enforces, and the rule table of ADR 0046
+is the interface between this skill and those checks. IDs follow three conventions:
+
+- An ID is never renumbered or reused, so a failure message stays traceable to its rule
+  after the files change.
+- A new rule takes the next number in its family, and each app on the workflow adds it to
+  its copy of the rule table.
+- An app's own guidelines, such as instaload's ADR 0040, form a layer on top of these files:
+  they refine a rule for that app and never redefine its ID.
+
+Each rule's `Enforced by:` line names what enforces it. A check is a program that runs
+inside the screenshot suite on every state at every supported form factor and locale. A lint
+reads the source and runs where no browser is needed. A rule marked judgment has no program
+behind it: the designer applies it in the structure pass and in review, and a defect that
+review finds becomes a check once it is measurable.
+[check_guidelines.py](../scripts/check_guidelines.py) verifies that both guideline files
+agree with the rule table of ADR 0046.
+
+## Form factors
+
+The checks run at the five form factors of ADR 0046. Each form factor is one viewport in CSS
+pixels at device scale factor 1, and each falls in a Material 3
+[window size class](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes):
+
+| Form factor | Viewport | Width class | Class range (dp) |
+|---|---|---|---|
+| phone | 412×915 | compact | below 600 |
+| tablet | 820×1180 | medium | 600 to 839 |
+| laptop | 1512×982 | large | 1200 to 1599 |
+| desktop | 1920×1080 | extra-large | 1600 and wider |
+| wide | 2560×1440 | extra-large | 1600 and wider |
+
+At device scale factor 1, a CSS pixel and a dp have the same size. The set has no viewport in
+the expanded class (840 to 1199 dp, a tablet in landscape), and it puts two viewports in the
+extra-large class. A layout that changes at 840 dp is therefore measured on one side of that
+breakpoint only; an app that supports the expanded class adds a viewport there through its
+own ADR. A surface's state table names the form factors it supports. A surface with a fixed
+size, such as an extension popup, is a form factor of its own at that size.
+
+The checks also run under a generated pseudo-locale that lengthens every string by about
+40%. The pseudo-locale has no goldens. It lets the `overflow` and `overlap` checks measure each
+layout against longer translations before any translation exists.
+
+## Inventory budget
+
+The screenshot suite writes three counts per state into a committed inventory file, and
+UX-4 holds each state to the maximums below. The counts are defined as follows:
+
+- Interactive elements: elements that take focus or carry an interactive role, such as a
+  button, a link, a switch, a tab or a text field.
+- Messages: distinct catalog messages rendered in the state, including accessible names that
+  come from the catalog.
+- Words: words of static text, which is text that resolves from a catalog message; user data
+  and fixture data do not count.
+
+A collection that the component layer renders, such as a list, a grid or a table, counts its
+first item only, so the number of rows a fixture supplies does not move the inventory. While
+a modal dialog is open, the dialog is counted alone, because the content behind its scrim is
+inert. The counts cover everything the state renders, scrolled out of view or not.
+
+The budget depends on the surface, not on the form factor. A page is a surface that fills
+the browser window, and its budget applies at every form factor the page supports: the
+counts cover the whole state rather than the visible part, so a narrower viewport changes
+them little, and laptop is the reference size when a design note argues a count. A popup is
+a surface with a fixed size, such as an extension popup, which a browser caps at 800×600
+CSS pixels; it has a narrower job than a page and takes its own, smaller budget. The table
+below is the budget, one row per surface and state kind, and a program reads it by its
+header row; every maximum is inclusive:
+
+| Surface | State | Interactive elements | Messages | Words |
+|---|---|---|---|---|
+| page | screen | 24 | 40 | 150 |
+| page | dialog | 8 | 12 | 60 |
+| popup | screen | 12 | 20 | 60 |
+| popup | dialog | 6 | 8 | 40 |
+
+These defaults were proposed on 2026-12-10 from the recorded defects, not from a
+measurement, and they hold until the owner changes them here. A page with a navigation
+component of up to seven destinations, a top app bar with two or three actions, a filter or
+sort row and the controls of one collection item reaches about 20 interactive elements; 24
+leaves room for one more region and flags a page that has absorbed features from elsewhere.
+Most catalog messages label controls, so the message budget is the interactive budget plus
+about one heading or status line per region. At two words per label, 40 messages account
+for about 80 words, and the remaining 70 permit two or three helper lines under UX-9 but no
+block of prose. A popup shows the state of one context and offers a primary action, a few
+secondary actions and a way to the full page, which fits in 12 interactive elements and
+leaves 60 words for labels and one helper line. The dialog rows allow a short form with a
+title, a two-sentence body and its actions. A state over budget fails until the design note
+proposes a restructure or records the owner's waiver; a waiver names the state, the form
+factor and the count it exceeds.
+
+## Rules
+
+The thirteen generic rules follow in ID order.
+
+### UX-1: No text is clipped or overflows its box, in any locale including the pseudo-locale
+
+Enforced by: check `overflow`.
+
+Every text element shows its whole content inside its own box at every form factor and
+locale. The check walks each element that holds visible text and compares its content size
+with its box. An element whose `scrollWidth` or `scrollHeight` exceeds its client size while
+its `overflow` hides the excess is clipped, and an element whose text extends past the box
+of its nearest clipping ancestor overflows. Each finding names the state, the form factor,
+the locale, the element and the excess in CSS pixels, and cites UX-1. Most findings come from
+the pseudo-locale run, because English copy written for its box rarely fails.
+
+A reviewer leaves these near misses alone:
+
+- A truncation the component declares with an ellipsis or a line clamp, when the full text
+  stays reachable through the element's accessible name or a tooltip. The check skips it,
+  and the design note lists each truncating element.
+- Text inside a scroll container, which exceeds the container by design and stays reachable
+  by scrolling; M3-3 governs that container.
+- Text hidden on purpose, such as a visually hidden label for a screen reader.
+
+### UX-2: No two text or interactive elements overlap
+
+Enforced by: check `overlap`.
+
+No text run is drawn over another, and no text or control is drawn over a control. The check
+collects the boxes of every visible text run and every interactive element in a state,
+intersects each pair, and reports a pair whose intersection has a nonzero area. Each finding
+cites UX-2 with both elements and the size of the overlap in CSS pixels. A pair in which one
+element contains the other, such as a button and its label, is not compared. A badge drawn
+across the switch beside it is the defect that produced this rule.
+
+A reviewer leaves these near misses alone:
+
+- A floating surface over the content beneath it, such as a menu, a dialog, a snackbar or a
+  tooltip. The check compares elements within one layer and skips pairs that span an open
+  overlay and the page.
+- A badge that the component layer anchors to its icon, as Material 3 places a badge on a
+  navigation icon. The component declares the anchoring, and a badge placed over any other
+  element still fails.
+- An element with zero size, `visibility: hidden` or zero opacity.
+
+### UX-3: The same sentence-length static text appears at most twice in a state
+
+Enforced by: check `repetition`.
+
+A sentence repeated down a screen adds reading time without adding information. The sentence
+belongs once, at the level of the region it describes. The check applies these definitions:
+
+- A run of static text is the rendered text of one element that resolves from a catalog
+  message, after the message's arguments are filled in.
+- A run is sentence-length when it holds six words or more, counting the pieces left after
+  splitting on whitespace.
+- Two runs are the same text when they are equal after trimming, collapsing each run of
+  whitespace to one space and folding case. Punctuation and digits stay, so "Finds the bodies in analyzed
+  photos." and "Finds the bodies in analyzed photos" differ.
+
+The check reports any sentence-length run that appears three or more times in one state,
+citing UX-3 with the text and its count. The recorded case is a six-word helper sentence
+printed under every running job: it belongs once, beside the heading of the job list, or
+nowhere (UX-9).
+
+A reviewer leaves these near misses alone:
+
+- Short repeated labels, such as a Delete button on each row, which fall under the six-word
+  threshold.
+- User data that repeats, such as two files with the same name; data does not resolve from
+  the catalog.
+- One message rendered with different arguments per item, such as "3 photos are waiting
+  for analysis" and "5 photos are waiting for analysis". The check compares rendered text,
+  so these runs do not match.
+
+### UX-4: A state stays within the inventory budget of interactive elements, messages and words
+
+Enforced by: check `inventory`.
+
+A state's three counts stay at or under the maximums in
+[Inventory budget](#inventory-budget). The suite commits the counts per state, so a change
+that adds controls or copy shows in the PR's diff. The check compares each count with its
+maximum for the state's surface and kind, and reports a state over budget, citing UX-4 with
+the state, the form factor, the count and the maximum. A state over budget fails until the
+design note proposes a restructure or records the owner's waiver.
+
+A reviewer leaves these near misses alone:
+
+- Items of a collection after the first, which the counts skip, so a long fixture list does
+  not fail.
+- A count that rises and stays within budget. The diff is a prompt for the reviewer to
+  confirm the addition belongs on this screen (UX-10), not a failure.
+
+### UX-5: Text and controls meet WCAG AA contrast in both colour schemes
+
+Enforced by: check `contrast`.
+
+Every text run and every control meets WCAG 2.2 level AA contrast in the light and the dark
+colour scheme. Text needs 4.5:1 against its background, and large text needs 3:1; large
+means at least 24 CSS pixels, or at least 18.66 CSS pixels in bold. The visual boundary of a
+control and its state indicator need 3:1 against the adjacent colour (success criterion
+1.4.11). The check resolves each element's foreground and its effective background by
+compositing the backgrounds of its ancestors, computes the ratio, and reports a pair under
+its threshold, citing UX-5 with both colours, the ratio and the scheme. Text over an image or
+a gradient has no single background, so the check reports it as unmeasured and the designer
+judges it.
+
+A reviewer leaves these near misses alone:
+
+- A disabled control, which WCAG exempts.
+- A logo or a brand mark.
+- A decorative graphic that carries no information.
+
+### UX-6: Layout uses logical properties, never left and right
+
+Enforced by: lint `logical-properties`.
+
+Layout names the inline start and end, so a right-to-left locale mirrors the layout without
+a second stylesheet. The lint reads stylesheets and class names in UI source and rejects
+physical horizontal properties and values, together with the utility classes that compile to
+them. The rejected forms include `margin-left`, `padding-right`, `left`, `right`,
+`border-left`, `text-align: left`, `float: right` and corner radii such as
+`border-top-left-radius`, and in Tailwind `ml-*`, `pr-*`, `left-*`, `text-left` and
+`rounded-l-*`. Each finding cites UX-6 and names the logical replacement, such as
+`margin-inline-start`, `ms-*`, `start-*` or `text-start`.
+
+A reviewer leaves these near misses alone:
+
+- Block-axis properties such as `margin-top` and `bottom`; the rule names left and right
+  only.
+- Symmetric inline shorthands such as `mx-*` and `px-*`, which have the same effect in either
+  direction.
+- Transforms, SVG coordinates and the direction of an icon. The lint does not read them, and
+  whether an arrow mirrors in a right-to-left locale is a review item.
+
+### UX-7: Presentational code is side-effect free
+
+Enforced by: lint `pure-presentation`, Bazel visibility.
+
+A presentational package receives every datum as a prop, including the clock and any
+randomness, so a state renders the same pixels on every run and its golden stays stable.
+Bazel visibility keeps a presentational target from depending on platform or service
+packages, so the build fails before any lint runs. The lint rejects runtime use of `Date`
+(the constructor and `Date.now`), `Math.random`, `fetch` and the browser extension API
+(`chrome.*`) inside a presentational package, and each finding cites UX-7. Storage, other
+network APIs and other sources of time or randomness break the rule in the same way, and an
+app adds them to its lint when its code first uses them. The workbench and the suite supply a
+fixed clock and seeded fixtures. Fixtures use synthetic accounts, so no real account name
+enters a golden.
+
+A reviewer leaves these near misses alone:
+
+- The `Date` type in a prop signature, and a method called on a `Date` received as a prop;
+  the lint bans the ambient source, not the type.
+- A callback prop such as `onSave`. Calling it is the parent's side effect, wired outside the
+  package.
+- Local interface state, such as whether a menu is open.
+
+### UX-8: Every user-visible string comes from the catalog
+
+Enforced by: lint `catalog-only`.
+
+Every string a user can see or hear is declared in the message catalog, for example with
+react-intl's `defineMessages`, and the extracted catalog file is committed and tested against
+the sources. The lint rejects, in a presentational package, a string literal that renders as
+user-visible text. That covers a JSX text child and the value of an attribute a user
+perceives, such as `aria-label`, `title`, `placeholder`, `alt` or a component's `label`
+prop. Each finding cites UX-8. With every string in the catalog, the copy scan (UX-13) reads
+all copy in one place, and a second locale arrives without a code change.
+
+A reviewer leaves these near misses alone:
+
+- Strings no user perceives: class names, test IDs, keys, icon names, URLs and CSS values.
+- Whitespace, and a lone glyph without letters, such as a separator dot.
+- Fixture data in a mock, which arrives as props and stands for user data.
+
+### UX-9: UI text appears only for a consequence or a surprise
+
+Enforced by: judgment.
+
+Labels, headings, status and data make up the interface. Every other line of UI text is
+explanation, and explanation appears only for one of two reasons. The first is a
+consequence the user should know before acting, such as a deletion that cannot be undone.
+The second is a surprise: behaviour that departs from what the user has learned in other
+interfaces. Everything else the user learns by using the interface, so a confirmation can be
+a title and its buttons. Instaload's ADR 0040 records this principle for that app, together
+with the dialog and snackbar policies built on it.
+
+The designer applies the rule by reading each state's static text and naming, for every line
+that is not a label, a heading or a status, the consequence or the surprise it addresses. A
+line with neither is cut. A helper sentence that restates an item's name fails, and so does
+a dialog body that describes what its buttons do.
+
+A reviewer leaves these near misses alone:
+
+- Status text that reports the state: an error with its reason, progress, a count, or an
+  empty state that names what fills the region.
+- The accessible name of an icon-only control, which a screen reader announces in place of a
+  visible label.
+
+### UX-10: A region sits inside the scope it depends on, as the screen map records
+
+Enforced by: judgment.
+
+Each app keeps a committed screen map: its navigation tree, each region, and the scope each
+region depends on, such as one entity, a collection, the whole app or the machine. A region
+belongs inside the narrowest scope whose data it reads. Placed inside a scope it does not
+read, a region suggests to the user that the surrounding selection applies to it. The
+recorded case is a pipeline tab beside a profile selector whose selection the tab never
+reads.
+
+The designer applies the rule in the structure pass. The requirements place every new
+feature in the map before a mock exists. The designer then compares each region's scope with
+the scope of the region that contains it, and moves the region when the two differ. The map
+diff in the design PR makes each move visible to the reviewer.
+
+A reviewer leaves these near misses alone:
+
+- App-wide chrome, such as the navigation and the account menu, which the map records at the
+  app scope and which appears on every screen.
+- A view of a broader collection filtered by the surrounding selection. The filter means the
+  region reads that scope, so it belongs where it is.
+
+### UX-11: A structure pass precedes any mock and states what moves or goes
+
+Enforced by: judgment.
+
+Before the first mock, the design note records a structure pass over the screen map: for each
+region the epic touches, whether it stays, moves or goes, and why. Features added one at a
+time to the screen that already exists accumulate into a layout that nobody chose, and the
+pass is where the designer proposes the restructure the owner would otherwise request after
+implementation. A reviewer confirms that the design note opens with the pass, that the map
+diff matches it, and that every mock implements its result.
+
+A reviewer leaves these near misses alone:
+
+- An epic that touches a single existing control, which skips the design pass entirely under
+  ADR 0046.
+- A pass that concludes nothing moves, when the note records that conclusion and its
+  reason.
+
+### UX-12: The name of an entity links to that entity
+
+Enforced by: judgment.
+
+Wherever the interface renders the name of an entity that has a view of its own, such as a
+profile, an item or a file, the name links to that view. The recorded case is a list of file
+names that carried no link to the profile or the item each file belongs to. The designer
+applies the rule by listing the entity names in each state and checking each against the
+screen map for a view it can open.
+
+A reviewer leaves these near misses alone:
+
+- The name in the header of the entity's own view.
+- A name inside a larger control that already opens the entity, such as a list row that
+  links as a whole. A second link inside it nests one interactive element in another, which
+  HTML forbids.
+- A name in an editable field, and the name of an entity with no view of its own.
+
+### UX-13: Copy passes the copy scan: banned phrases, length limits per component, punctuation
+
+Enforced by: check `copy-scan`.
+
+Every string in the catalog passes the copy scan before the catalog merges. The copy rules,
+and the specification of the scan that enforces them, live in [copy.md](copy.md): the banned
+phrases, the length limit per component and the punctuation rules. A separate copy session
+(a Fable sub-session in ADR 0046) writes each string from the requirements, the app's own
+guidelines and the copy rules, and the designer writes placeholders only. Each finding of the
+scan cites UX-13 with the message ID. The near misses for each copy rule are listed with it
+in copy.md.

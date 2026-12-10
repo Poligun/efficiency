@@ -6,10 +6,10 @@ tracker vocabulary is in [pm-setup/meta/glossary.md](../../pm-setup/meta/glossar
 
 - **Product manager**: the design role that grills the owner on a front-end epic and
   writes its requirements with user stories, before any mock exists. The
-  `product-manager` skill plays it. Never abbreviated.
+  `product-manager` skill plays it. No document or chat message abbreviates the name.
 - **Project manager**: the tracker role that audits the issue invariants and reports the
   work frontier. The `project-manager` skill plays it; it has no part in the design
-  workflow. Never abbreviated.
+  workflow. No document or chat message abbreviates the name.
 - **UX designer**: the design role that starts from the requirements file alone, in a
   fresh session, and produces the design note and the mocks. The `ux-designer` skill
   plays it.

@@ -10,7 +10,8 @@ Checks on a requirements file:
   - the title, the status line and the opening paragraph
   - the seven sections, present and in order, none empty
   - at least one user story, each with an "As ..., I want ..., so that ..." sentence and
-    a States line that answers empty, loading and failure
+    a States line that answers empty, loading and failure; a state may carry a clause,
+    "<state> (<what the user sees and can do>)"
   - at least one functional goal and at least one placed feature
   - per feature: stories that exist, a region, a scope and a reason
   - every story served by at least one feature
@@ -18,9 +19,11 @@ Checks on a requirements file:
   - no "PM" abbreviation
 With the seam file and the screen maps, also: each map's shape, every scope declared in
 the seam (or "none"), every placed region present in a map, and the region's scope equal
-to the feature's. The mechanical UX-10 test (a region wider than its nearest ancestor
-whose scope is not "none") reports candidates, which do not fail the check: UX-10 stays
-a judgment rule, and the product manager resolves each candidate with the owner.
+to the feature's. Given a requirements file and a seam, the seam must lead to at least
+one map. The mechanical UX-10 test (a region wider than its nearest ancestor whose scope
+is not "none") stays separate from the errors, because UX-10 is a judgment rule: a hit
+on a region the requirements place is a candidate the product manager resolves with the
+owner (exit 3), and a hit elsewhere in a map is a warning.
 
 Usage:
   python check_requirements.py docs/product/12-imports.md --seam .claude/design.md
@@ -30,8 +33,8 @@ Usage:
 Without --screen-map, the maps are every *.md file except README.md in the directory the
 seam's "Screen maps" line names.
 
-Exit: 0 no errors (candidates and warnings may print) · 1 errors found · 2 usage or read
-error.
+Exit: 0 clean (warnings may print) · 1 errors found · 2 usage or read error · 3 no
+errors, but a UX-10 candidate on a placed region awaits the owner.
 Stdlib only.
 """
 
@@ -71,8 +74,9 @@ FIELD_RE = re.compile(r"^- ([A-Z][a-z]+): ?(.*)$")
 REGION_REF_RE = re.compile(r"^`(?:([a-z0-9-]+):)?([a-z0-9-]+)`( \(new\))?$")
 REQUESTED_VALUE_RE = re.compile(r"^`[^`]+`")
 AMENDMENT_RE = re.compile(r"^- \d{4}-\d{2}-\d{2}: \S")
-PM_RE = re.compile(r"\bPMs?\b")
-NO_STATE_RE = re.compile(r"^no ([a-z-]+) \(.*\S.*\)$")
+PM_RE = re.compile(r"(?<!\d)(?<!\d )\bPMs?\b")  # "2 PM" is a time, not a role
+NO_STATE_RE = re.compile(r"^[Nn]o ([A-Za-z-]+) \(.*\S.*\)$")
+NAMED_STATE_RE = re.compile(r"^([A-Za-z][A-Za-z-]*)(?: \(.*\S.*\))?$")
 
 SCOPE_NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 REGION_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -366,7 +370,7 @@ def map_candidates(atlas: Atlas) -> list[Finding]:
             ancestor = atlas.wider_than_context(region)
             if ancestor and MISPLACED_RULE not in region.rules:
                 out.append(Finding(
-                    "candidate", smap.path, region.line,
+                    "warning", smap.path, region.line,
                     ux10_message(region, ancestor)
                     + f"; record {MISPLACED_RULE} on its line, or judge it compliant"))
     return out
@@ -535,10 +539,19 @@ def check_stories(section: Section | None, err) -> dict[int, int]:
         if not m_states:
             err(n, f"US-{number}'s 'States:' line lists no state")
             continue
-        items = [item.lower() for item in split_top_level_commas(m_states.group(1))]
-        ruled_out = {nm.group(1) for nm in map(NO_STATE_RE.match, items) if nm}
+        named, ruled_out = set(), set()
+        for item in split_top_level_commas(m_states.group(1)):
+            no = NO_STATE_RE.match(item)
+            state = NAMED_STATE_RE.match(item)
+            if no:
+                ruled_out.add(no.group(1).lower())
+            elif state:
+                named.add(state.group(1).lower())
+            else:
+                err(n, f"US-{number}'s state '{item}' reads '<state>' or "
+                       "'<state> (<what the user sees and can do>)'")
         for state in STANDARD_STATES:
-            if state not in items and state not in ruled_out:
+            if state not in named and state not in ruled_out:
                 err(n, f"US-{number} must name the '{state}' state or rule it out "
                        f"as 'no {state} (<reason>)'")
     if not stories:
@@ -622,6 +635,10 @@ def check_feature(feature: Feature, stories: dict[int, int], atlas: Atlas | None
         else:
             err(region_line, f"{label}'s region '{region_id}' is in no screen map")
         return served
+    if is_new and region.source != "-":
+        warn(region_line, f"{label} marks region '{region_id}' as new, but its map line "
+                          f"names the source '{region.source}'; a new region carries '-' "
+                          "until a file renders it")
     if scope is not None and region.scope != scope:
         err(region_line, f"{label} depends on scope '{scope}' but region '{region_id}' "
                          f"reads '{region.scope}'; place the feature by the scope it "
@@ -662,6 +679,10 @@ def load_atlas(seam_path: str | None, map_paths: list[str],
                 map_paths = sorted(os.path.join(seam.maps_dir, name)
                                    for name in os.listdir(seam.maps_dir)
                                    if name.endswith(".md") and name.lower() != "readme.md")
+                if not map_paths:
+                    findings.append(Finding("warning", seam_path, 1,
+                                            f"the screen-map directory {seam.maps_dir} "
+                                            "holds no map"))
     if not seam_path and not map_paths:
         return None
     maps, broken = [], False
@@ -695,6 +716,15 @@ def main(argv: list[str] | None = None) -> int:
     findings: list[Finding] = []
     try:
         atlas = load_atlas(args.seam, args.screen_map, findings)
+        if args.requirements and (args.seam or args.screen_map):
+            no_maps = not any(f.level == "error" for f in findings) and (
+                atlas is None or not atlas.maps)
+            if no_maps:
+                findings.append(Finding(
+                    "error", args.seam or args.screen_map[0], 1,
+                    "no screen map was loaded, so the placements cannot be checked; give the "
+                    "seam a '- Screen maps: `<directory>/`' line whose directory holds the "
+                    "maps"))
         if args.requirements:
             findings += check_requirements(read(args.requirements), args.requirements, atlas)
     except OSError as exc:
@@ -705,15 +735,16 @@ def main(argv: list[str] | None = None) -> int:
         print(finding)
     counts = {level: sum(f.level == level for f in findings)
               for level in ("error", "candidate", "warning")}
-    errors = counts["error"]
     notes = []
     if args.requirements and not args.seam:
         notes.append("scopes not checked against a vocabulary (no --seam)")
-    if args.requirements and atlas is None:
+    if args.requirements and (atlas is None or not atlas.maps):
         notes.append("placements not checked against a map")
-    print(f"{errors} error(s), {counts['candidate']} UX-10 candidate(s), "
+    print(f"{counts['error']} error(s), {counts['candidate']} UX-10 candidate(s), "
           f"{counts['warning']} warning(s)" + (f"; {'; '.join(notes)}" if notes else ""))
-    return 1 if errors else 0
+    if counts["error"]:
+        return 1
+    return 3 if counts["candidate"] else 0
 
 
 if __name__ == "__main__":

@@ -29,11 +29,14 @@ The checker parses these lines exactly:
 
 - **Status line.** The first non-blank line after the title:
   `Epic: <tracker reference> · Status: draft`, or `Status: approved <YYYY-MM-DD>` once
-  the owner approves the mocks.
+  the owner approves the mocks; the UX designer's session sets the approved status.
 - **Story heading.** `### US-<n>: <title>` under `## User stories`, numbered from 1.
-- **States line.** One per story: `States: <state>, <state>, ...`. The list names
-  `empty`, `loading` and `failure`, or rules each one out as `no <state> (<reason>)`, so
-  every story answers all three on purpose.
+- **States line.** One per story, running until the next blank line:
+  `States: <state>, <state>, ...`. Each item is a state name, or a name followed by one
+  clause, `<state> (<what the user sees and can do>)`. Give the clause for every state
+  whose content is not obvious from the story. The list names `empty`, `loading` and
+  `failure`, or rules each one out as `no <state> (<reason>)`, so every story answers all
+  three on purpose.
 - **Goal item.** `- G-<n>: <goal>` under `## Functional goals`.
 - **Feature heading.** `### F-<n>: <name>` under `## Screen-map placement`, followed by
   this field list:
@@ -82,7 +85,8 @@ As <a user the app has>, I want <a capability>, so that <an outcome>.
 <Optional paragraph: the conditions under which the story counts as met, stated as
 behavior, not as interface.>
 
-States: populated, empty, loading, failure.
+States: populated, empty (<what the user sees and can do>), loading,
+failure (<what the user sees and can do>).
 
 ## Functional goals
 
@@ -121,8 +125,10 @@ The file is human-facing and follows the house voice. These rules apply on top o
 - A story names behavior and outcome. It names no component, no layout and no label; the
   UX designer chooses the first two, and the copy sub-session writes the third.
 - A states line names states in the user's terms (`populated`, `empty`, `loading`,
-  `failure`, `offline`, `partial`), never in component terms.
+  `failure`, `offline`, `partial`), never in component terms. A state's clause states what
+  the user sees and can do in that state, as behavior, not as a message's wording.
 - A reason names the data a feature reads, because the data determines the scope.
 - Once the status reads `approved`, the body above `## Amendments` is frozen. A change
   becomes a dated amendment entry that names the stories, goals or features it alters;
-  a placement change also updates the screen map in the same commit.
+  a placement change also updates the screen map in the same commit. An amendment that
+  changes a placement or a story goes back to the UX designer before tickets are cut.

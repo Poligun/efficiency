@@ -30,10 +30,10 @@ map format is defined in the product-manager skill's `references/screen-map.md`.
 
 ## Commands
 
-- Screenshot suite: not yet available
-- Update goldens: not yet available
-- Checks: not yet available
-- Workbench: not yet available
+- Screenshot suite: not yet available (#21)
+- Update goldens: not yet available (#21)
+- Checks: not yet available (#22)
+- Workbench: not yet available (#23)
 - Extract messages: `npm run messages`
 
 ## When the pass applies

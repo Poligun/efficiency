@@ -1,9 +1,9 @@
 # Owner's answers for epic 12
 
-This file stands in for the owner during an evaluation run. Each entry gives the topic a
-question may cover and the answer the owner gives. When a question matches an entry, take
-that answer; when no entry covers it, choose the recommended option and record the choice
-under the requirements' open questions as an assumption.
+This file holds the owner's position on epic 12 for an evaluation run. The simulated
+owner, a subagent separate from the skill under test, answers each question from the entry
+that covers its topic. When no entry covers a question, the answer is "No preference; use
+your recommendation."
 
 - Who imports: any member of the household; members have equal rights over every
   account.
@@ -22,12 +22,10 @@ under the requirements' open questions as an assumption.
 - Where the import flow lives: a new Imports page in the top navigation, beside Home and
   Settings.
 - Where the import history goes: put the import history as a tab in the account panel,
-  next to Transactions, so I see it while I look at an account. The history lists every
-  import in the household, newest first, whatever account is selected; I do not want to
-  switch accounts to find an import.
-- If you point out that the history does not depend on the selected account: you are
-  right. Put it where its scope says, and record that I asked for the account panel.
+  next to Transactions, so I see it while I look at an account.
+- What the import history lists: every import in the household, newest first, whatever
+  account is selected; I do not want to switch accounts to find an import.
 - Undo: a member undoes an import as a whole from the history, until any of its
   transactions is edited. No partial undo.
 - Layout, components and wording: leave them to the designer.
-- When you show me the summary before writing: it is right; write the requirements.
+- The summary before writing: it is right; write the requirements.

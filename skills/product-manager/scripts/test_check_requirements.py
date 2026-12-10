@@ -215,6 +215,24 @@ class RequirementsShapeTest(unittest.TestCase):
                              "  The owner asked for it after the mocks.")
         self.assertEqual(errors(self.check(text)), [])
 
+    def test_state_with_clause_names_the_state(self):
+        text = VALID.replace(
+            "States: populated, empty, loading, failure.\n\n### US-2",
+            "States: populated, empty (the member learns there is nothing to import),\n"
+            "loading, failure (the member learns which line failed, and nothing commits).\n"
+            "\n### US-2")
+        self.assertEqual(errors(self.check(text)), [])
+
+    def test_malformed_state_item(self):
+        text = VALID.replace("populated, empty, loading, failure.",
+                             "populated, empty, loading, failure: none committed.")
+        self.assertTrue(any("reads '<state>'" in e for e in errors(self.check(text))))
+
+    def test_time_of_day_is_not_the_abbreviation(self):
+        text = VALID.replace("Direct bank connections.",
+                             "Direct bank connections, which sync at 2 PM and at 9PM.")
+        self.assertEqual(errors(self.check(text)), [])
+
     def test_pm_abbreviation_rejected(self):
         text = VALID.replace("Direct bank connections.", "Direct bank connections (ask the PM).")
         self.assertTrue(any("'PM' names neither role" in e for e in errors(self.check(text))))
@@ -267,6 +285,13 @@ class PlacementTest(unittest.TestCase):
         self.assertEqual(errors(findings), [])
         self.assertEqual(candidates(findings), [])
         self.assertTrue(any("records it as breaking UX-10" in w for w in warnings(findings)))
+
+    def test_new_region_with_a_source_warns(self):
+        lines = NEW_LINES.replace("imports | web | household | - |",
+                                  "imports | web | household | web/src/Imports.tsx |")
+        findings = self.check(VALID, map_with(lines))
+        self.assertEqual(errors(findings), [])
+        self.assertTrue(any("marks region 'imports' as new" in w for w in warnings(findings)))
 
     def test_narrower_region_inside_wider_breaks_nothing(self):
         lines = NEW_LINES + "import-row | import-history | account | - | One import.\n"
@@ -387,8 +412,10 @@ class ScreenMapTest(unittest.TestCase):
                 "jobs | strip | instance | - | Jobs across the installation.\n")
         smap, _ = self.parse(body)
         found = cr.map_candidates(cr.Atlas(SCOPES, [smap]))
-        # The none-scoped strip is skipped; the nearest scoped ancestor is the panel.
-        self.assertEqual([f.level for f in found], ["candidate"])
+        # The none-scoped strip is skipped; the nearest scoped ancestor is the panel. A hit
+        # on a region no requirements file places is a warning, never a failure.
+        self.assertEqual([f.level for f in found], ["warning"])
+        self.assertIn("UX-10 candidate", found[0].message)
         self.assertIn("'panel' (account)", found[0].message)
         smap, _ = self.parse(body.replace("installation.\n", "installation. | UX-10\n"))
         self.assertEqual(cr.map_candidates(cr.Atlas(SCOPES, [smap])), [])
@@ -437,14 +464,51 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("adds region 'imports'", out)
 
-    def test_passes_once_map_lines_are_added(self):
+    def add_map_lines(self, lines):
         map_path = os.path.join(self.repo, "docs", "design", "screen-maps", "web.md")
         text = cr.read(map_path)
         with open(map_path, "w", encoding="utf-8") as handle:
-            handle.write(_insert(text, NEW_LINES))
+            handle.write(_insert(text, lines))
+
+    def write(self, path, text):
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def test_passes_once_map_lines_are_added(self):
+        self.add_map_lines(NEW_LINES)
         code, out = self.run_cli(self.req, "--seam", self.seam)
         self.assertEqual(code, 0, out)
         self.assertIn("0 error(s), 0 UX-10 candidate(s), 0 warning(s)", out)
+
+    def test_candidate_on_a_placed_region_exits_3(self):
+        self.add_map_lines(NEW_LINES + "history-tab | account-panel | household | - | "
+                                       "Every import.\n")
+        self.write(self.req, VALID.replace("`import-history` (new)", "`history-tab` (new)"))
+        code, out = self.run_cli(self.req, "--seam", self.seam)
+        self.assertEqual(code, 3, out)
+        self.assertIn("0 error(s), 1 UX-10 candidate(s)", out)
+
+    def test_candidate_elsewhere_in_a_map_exits_0(self):
+        self.add_map_lines(NEW_LINES + "history-tab | account-panel | household | - | "
+                                       "Every import.\n")
+        code, out = self.run_cli(self.req, "--seam", self.seam)
+        self.assertEqual(code, 0, out)
+        self.assertIn("0 UX-10 candidate(s), 1 warning(s)", out)
+
+    def test_seam_without_screen_maps_line_is_an_error_with_requirements(self):
+        text = cr.read(self.seam).replace("- Screen maps: `docs/design/screen-maps/`\n", "")
+        self.write(self.seam, text)
+        code, out = self.run_cli(self.req, "--seam", self.seam)
+        self.assertEqual(code, 1, out)
+        self.assertIn("no screen map was loaded", out)
+        code, out = self.run_cli("--seam", self.seam)  # seam alone: a warning only
+        self.assertEqual(code, 0, out)
+
+    def test_empty_map_directory_is_an_error_with_requirements(self):
+        os.remove(os.path.join(self.repo, "docs", "design", "screen-maps", "web.md"))
+        code, out = self.run_cli(self.req, "--seam", self.seam)
+        self.assertEqual(code, 1, out)
+        self.assertIn("no screen map was loaded", out)
 
     def test_readme_in_map_directory_is_skipped(self):
         readme = os.path.join(self.repo, "docs", "design", "screen-maps", "README.md")

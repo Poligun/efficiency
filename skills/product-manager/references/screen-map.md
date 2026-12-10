@@ -4,9 +4,8 @@ This reference defines the screen map that the `product-manager` and `ux-designe
 both read and write: the file's shape, the rules a program checks, and a worked example.
 Load it when a repository's maps are read for the first time in a session, when a region
 is added, or when `scripts/check_requirements.py` reports a map error or a UX-10
-candidate. It assumes the
-reader knows the design seam file ([design-seam.md](design-seam.md)), which names the
-directory that holds the maps and declares the scope vocabulary.
+candidate. A reader needs the design seam file ([design-seam.md](design-seam.md)), which
+names the directory that holds the maps and declares the scope vocabulary.
 
 ## Purpose
 
@@ -35,6 +34,14 @@ reasons:
 
 The cost is strictness: a line that does not split into the fields below is an error,
 never a guess.
+
+The format extends the first adopter's definition (instaload's
+`docs/design/screen-maps/README.md`, as of 2026-12-10) in two places, and both are
+proposed for adoption there:
+
+- The source `-` marks a region that no file renders yet, which the product manager adds
+  before any code exists.
+- Blank lines may appear inside the `text` block, to group regions.
 
 ## File shape
 
@@ -95,12 +102,15 @@ region never reads, as a machine-wide job list does inside a panel that shows on
 profile. A narrower region inside a wider one, such as one profile's row inside the list
 of every profile, breaks nothing.
 
-UX-10 stays a judgment rule; the test only raises a case. The checker reports each hit
-that the region's `rules` field does not already record as a UX-10 candidate, which does
-not fail the check. In a map, a candidate is either recorded with `UX-10` on its line or
-judged compliant. For a region that a requirements file places a feature in, the product
-manager resolves each candidate with the owner before the handoff: place the feature by
-scope, or record `UX-10` on the region's line as the owner's decision.
+UX-10 stays a judgment rule; the test only raises a case, and the checker reports only
+the hits that a region's `rules` field does not already record:
+
+- A hit on a region that a requirements file places a feature in is a UX-10 candidate,
+  and the checker exits 3. The product manager resolves it with the owner before the
+  handoff: place the feature by scope, or record `UX-10` on the region's line as the
+  owner's decision.
+- A hit anywhere else in a map is a warning, and the checker exits 0. Whoever maintains
+  the map records the break with `UX-10` or judges the region compliant.
 
 ## Worked example
 
@@ -136,8 +146,8 @@ an export queue, which runs across every library on the machine, places it in a 
 ```
 
 Had the owner asked for the queue inside `album-view`, the new line would read `machine`
-under an `album` parent, and the checker would report a UX-10 candidate for the product
-manager to raise: the queue reads no album.
+under an `album` parent, and the checker would report a UX-10 candidate and exit 3, a
+case for the product manager to raise with the owner: the queue reads no album.
 
 The scope vocabulary is each repository's own. For a browser extension whose seam
 declares `profile`, `every-profile` and `machine`, a recorded break reads like this

@@ -1,0 +1,46 @@
+# Design
+
+This file states how this repository runs its design workflow. The `product-manager` and
+`ux-designer` skills read it first and take every path and command from it. The screen
+map format is defined in the product-manager skill's `references/screen-map.md`.
+
+## Identity
+
+- Apps: `web` (one screen map)
+- Surfaces: the browser app, at the laptop and desktop form factors
+- Scopes: `account`, `household`, `instance`
+- Scope meanings: `account` selects one bank account's transactions and rules,
+  `household` every account and member of one household, and `instance` the whole
+  installation across households.
+- Design system: Material 3, reached only through the component layer
+- UX principles: `docs/design/principles.md`
+- Copy model: Fable, in a sub-session that writes every user-visible string
+- Tracker: not yet available (epics are files under `docs/epics/`)
+
+## Paths
+
+- Screen maps: `docs/design/screen-maps/`
+- Requirements: `docs/product/` (one `<epic>-<slug>.md` per epic)
+- Design notes: `docs/design/` (one `<epic>-<slug>/` directory per epic, holding the
+  design note, the sketches and the comment file)
+- State tables: `web/src/**/states.ts`
+- Goldens: `web/src/**/__screenshots__/<platform>/<form-factor>/`
+- Message catalog: `web/lang/en.json`
+- Component layer: `web/src/ui/`
+
+## Commands
+
+- Screenshot suite: not yet available
+- Update goldens: not yet available
+- Checks: not yet available
+- Workbench: not yet available
+- Extract messages: `npm run messages`
+
+## When the pass applies
+
+The design pass is required for an epic that adds a screen or restructures one, and
+skipped for an epic that touches a single existing control.
+
+## Deviations
+
+None.

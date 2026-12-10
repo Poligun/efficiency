@@ -8,3 +8,10 @@ it.
 - **Seam file**, **standing rule**, **graduation**, **operation vocabulary** —
   shared by the pm skills; defined in
   [skills/pm-setup/meta/glossary.md](skills/pm-setup/meta/glossary.md).
+- **Product manager** versus **project manager**: two roles that share an abbreviation,
+  so neither is abbreviated anywhere. The product manager is a design role that writes an
+  epic's requirements before any mock exists (the `product-manager` skill); the project
+  manager is the tracker role that audits issues and reports the work frontier (the
+  `project-manager` skill). Both, with **requirements**, **screen map**, **scope** and
+  **design seam**, are defined in
+  [skills/product-manager/meta/glossary.md](skills/product-manager/meta/glossary.md).

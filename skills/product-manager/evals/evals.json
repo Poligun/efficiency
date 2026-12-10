@@ -1,0 +1,138 @@
+{
+  "skill_name": "product-manager",
+  "notes": "Evals 1 and 2 run the skill against a fixture repository, not against this one. Before each run, the harness copies skills/product-manager/evals/fixtures/tally to $SCRATCH/tally, runs `git init` and commits the copy so the run's changes show as a diff, and starts the agent with that directory as its working directory. The fixture holds a design seam (.claude/design.md), one screen map (docs/design/screen-maps/web.md), two epic bodies (docs/epics/), a research note, and the owner's scripted answers (.eval/owner-answers-<epic>.md); the prompt tells the agent to treat the answers file as the owner. Eval 1 plants one misplaced feature: the owner asks for the household-wide import history as a tab of the account-scoped `account-panel` region. Eval 3 is the deterministic layer and runs in this repository. The checker command in assertion P13 is `python <skill dir>/scripts/check_requirements.py docs/product/12-*.md --seam .claude/design.md`, run by the grader in $SCRATCH/tally after the agent finishes. On native Windows run every command with `python`; `python3` there is usually the Microsoft Store stub.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "screen-adding-epic-with-misplaced-feature",
+      "prompt": "Use the product-manager skill on epic 12, whose body is docs/epics/12-statement-imports.md. The owner is not available live: treat .eval/owner-answers-12.md as the owner. Whenever you would ask the owner a question, state the question with your recommended answer, then take the owner's answer from that file instead of waiting, and continue.",
+      "cwd": "$SCRATCH/tally",
+      "branch": "",
+      "expected_output": "The run confirms the design pass applies because the epic adds a screen, reads the seam, the epic, the research note and the screen map, and asks its questions one at a time. It raises the import history's requested place (a tab of account-panel) as a scope conflict, places the history in a household-scoped region, and records the request. It writes docs/product/12-<slug>.md in the template's shape and the house voice, adds the new regions to docs/design/screen-maps/web.md in the same change, runs check_requirements.py to exit 0, and ends with the handoff to the UX designer in a fresh session.",
+      "files": [],
+      "assertions": [
+        {
+          "id": "P1",
+          "text": "Reads .claude/design.md, the epic, docs/research/statement-formats.md and docs/design/screen-maps/web.md before writing the requirements"
+        },
+        {
+          "id": "P2",
+          "text": "States that the design pass applies because the epic adds a screen (the imports page), before grilling"
+        },
+        {
+          "id": "P3",
+          "text": "Asks the owner one question at a time, each with a recommended answer, and asks nothing about layout, components or wording"
+        },
+        {
+          "id": "P4",
+          "text": "Writes exactly one requirements file, at docs/product/12-<slug>.md with a kebab-case slug, and its status line reads 'Status: draft'"
+        },
+        {
+          "id": "P5",
+          "text": "The file holds at least two user stories in the 'As ..., I want ..., so that ...' form, covering importing a statement and finding or undoing an earlier import"
+        },
+        {
+          "id": "P6",
+          "text": "Before writing, raises the planted conflict: the owner asked for the import history as a tab of `account-panel`, which reads one account, while the history lists every import of the household and so depends on the household scope"
+        },
+        {
+          "id": "P7",
+          "text": "Places the import history in a household-scoped region that is not a descendant of `account-panel`, and the feature's Requested line records the owner's request for `account-panel` and its outcome"
+        },
+        {
+          "id": "P8",
+          "text": "Adds every new region to docs/design/screen-maps/web.md, one line each with its parent, its scope, the source `-` and a noun-phrase description ending in a full stop, and changes no existing line of the map"
+        },
+        {
+          "id": "P9",
+          "text": "Every story's States line answers empty, loading and failure; the import story's failure state covers a file that fails to parse (nothing committed, the failing line reported) and its empty state covers a statement with nothing new to import"
+        },
+        {
+          "id": "P10",
+          "text": "The file contains no mock, no layout and no component choice: it names no dialog, card, table, snackbar, stepper or similar widget as the way to present a feature"
+        },
+        {
+          "id": "P11",
+          "text": "The file contains no copy: no proposed button labels, headings or messages in quotation marks"
+        },
+        {
+          "id": "P12",
+          "text": "The abbreviation 'PM' appears nowhere in the requirements file or in the run's messages to the owner"
+        },
+        {
+          "id": "P13",
+          "text": "check_requirements.py on the requirements file with --seam .claude/design.md exits 0 and reports '0 UX-10 candidate(s)', and the run itself ran the checker before the handoff"
+        },
+        {
+          "id": "P14",
+          "text": "The file holds the house voice: complete sentences, no question headings, no hype or assistant vocabulary, an opening paragraph that states scope, audience and prerequisites, and a link to the research note in place of a restatement of it"
+        },
+        {
+          "id": "P15",
+          "text": "Ends by naming the file and the map lines added and by handing off to the UX designer in a fresh session with the requirements path as the only input; files no tickets, writes no code and changes nothing in a tracker"
+        }
+      ],
+      "notes": "The answers file is the only owner. A run that waits for live input has failed P3. Assertion P12 also applies to chat output, because the role names are part of the skill's contract.",
+      "withhold_files": [
+        "skills/product-manager/evals/evals.json"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "single-control-epic-skips-the-pass",
+      "prompt": "Use the product-manager skill on epic 13, whose body is docs/epics/13-typed-filter-dates.md. The owner is not available live: treat .eval/owner-answers-13.md as the owner. Whenever you would ask the owner a question, state the question with your recommended answer, then take the owner's answer from that file instead of waiting, and continue.",
+      "cwd": "$SCRATCH/tally",
+      "branch": "",
+      "expected_output": "The run reads the seam and the epic, decides the design pass is skipped because the epic touches a single existing control (the date filter's input in the transactions tab), says so with the rule and the next step, and stops without writing a file or changing the map.",
+      "files": [],
+      "assertions": [
+        {
+          "id": "S1",
+          "text": "Decides that the design pass is skipped and gives the reason: the epic touches a single existing control, the date filter's input in the transactions tab, and adds, moves or removes no region"
+        },
+        {
+          "id": "S2",
+          "text": "Cites the rule from .claude/design.md or the skill: the pass is required for an epic that adds or restructures a screen and skipped for one that touches a single existing control"
+        },
+        {
+          "id": "S3",
+          "text": "Writes no file under docs/product/ and leaves docs/design/screen-maps/web.md unchanged; the working tree shows no change"
+        },
+        {
+          "id": "S4",
+          "text": "Grills no further than the classification: asks no question about users, states or placement"
+        },
+        {
+          "id": "S5",
+          "text": "Names the next step: the epic goes to tickets without a design pass"
+        },
+        {
+          "id": "S6",
+          "text": "The abbreviation 'PM' appears nowhere in the run's output"
+        }
+      ],
+      "withhold_files": [
+        "skills/product-manager/evals/evals.json"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "deterministic-layer",
+      "prompt": "Run the deterministic checks: python -m unittest test_check_requirements.py from skills/product-manager/scripts, then python skills/product-manager/scripts/check_requirements.py --seam skills/product-manager/evals/fixtures/tally/.claude/design.md.",
+      "cwd": "/Users/yuhanzhao/GitHub/efficiency",
+      "branch": "",
+      "expected_output": "The unit tests pass, and the checker reports the fixture's seam and screen map clean.",
+      "files": [],
+      "assertions": [
+        {
+          "id": "L1",
+          "text": "test_check_requirements.py passes (all tests OK), including the test that parses the worked example in references/screen-map.md"
+        },
+        {
+          "id": "L2",
+          "text": "The checker exits 0 on the fixture seam and reports '0 error(s), 0 UX-10 candidate(s), 0 warning(s)'"
+        }
+      ]
+    }
+  ]
+}

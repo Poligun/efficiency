@@ -138,8 +138,8 @@ P6.
 The copy apologizes for nothing, cheers nothing on, and adds no courtesy filler or
 difficulty judgment. It addresses the user as *you* and names the app in the third person,
 or leaves the actor out: "Profile starred", not "We've starred the profile for you".
-First-person plural (*we*, *us*, *our*, *let's*) is banned. Material's earlier writing
-guidance ([m1.material.io](https://m1.material.io/style/writing.html)) permits *my* for
+Copy never uses the first person: *we*, *us*, *our*, *let's*, *I’m* and *I’ve* are
+banned. Material's earlier writing guidance ([m1.material.io](https://m1.material.io/style/writing.html)) permits *my* for
 content the user owns, and this file keeps that permission. The same guidance excepts
 greetings and congratulations from its advice against exclamation marks; the house does
 not, and the exclamation mark is banned everywhere (D3). *Please* is banned too, which is
@@ -356,12 +356,14 @@ escapes, which both engines accept.
 A phrase matches as whole words, case-insensitively: the characters on either side of the
 match are not letters, digits or apostrophes, and the words of a multi-word phrase are
 separated by one space. `just need to` matches "You just need to sign in" and not "Just
-now". The finding names the phrase and its group. The phrase groups are these:
+now". Every phrase is case-insensitive; a word banned in one case only, such as *us*
+beside the abbreviation "US", is a pattern with `ignore_case` set to false instead. The
+finding names the phrase and its group. The phrase groups are these:
 
 | Group | Phrases | House voice |
 |---|---|---|
-| `assistant` | `oops`, `whoops`, `uh oh`, `uh-oh`, `hmm`, `successfully`, `please note`, `note that`, `heads up`, `heads-up`, `pro tip`, `go ahead and`, `don't worry`, `no worries`, `hang tight`, `sit tight`, `it looks like`, `looks like you`, `it seems`, `seems like`, `sorry`, `unfortunately`, `something went wrong`, `an error occurred`, `an error has occurred`, `unexpected error`, `click here`, `tap here`, `tell us`, `let's`, `we`, `we're`, `we've`, `we'll`, `we'd`, `us`, `our`, `ours`, `all set`, `at this time`, `in order to` | D3, S3, S4, S10 |
-| `courtesy` | `please`, `thanks for your patience`, `we'd love`, `enjoy`, `ready when you are`, `feel free` | copy-specific |
+| `assistant` | `oops`, `whoops`, `uh oh`, `uh-oh`, `hmm`, `successfully`, `please note`, `note that`, `heads up`, `heads-up`, `pro tip`, `go ahead and`, `don't worry`, `no worries`, `hang tight`, `sit tight`, `it looks like`, `looks like you`, `looks like there`, `it seems`, `seems like`, `sorry`, `unfortunately`, `something went wrong`, `an error occurred`, `an error has occurred`, `unexpected error`, `click here`, `tap here`, `tell us`, `almost there`, `hold on`, `a sec`, `no problem`, `hey there`, `let's`, `we`, `we're`, `we've`, `we'll`, `we'd`, `our`, `ours`, `i couldn't`, `i'm`, `i've`, `all set`, `at this time`, `in order to` | D3, S3, S4, S10 |
+| `courtesy` | `please`, `thanks`, `thank you`, `thanks for your patience`, `we'd love`, `enjoy`, `ready when you are`, `feel free` | copy-specific |
 | `condescension` | `simply`, `just need to`, `just click`, `just tap`, `just select`, `just enter`, `just a moment`, `easy`, `easily`, `quick and easy`, `obviously`, `of course`, `basically` | D3 |
 | `enthusiasm` | `great`, `awesome`, `amazing`, `fantastic`, `wonderful`, `excellent`, `perfect`, `nice`, `yay`, `hooray`, `woohoo`, `congratulations`, `congrats` | D3, W1 |
 | `marketing` | `seamless`, `seamlessly`, `effortless`, `effortlessly`, `powerful`, `magic`, `magical`, `unleash`, `empower`, `elevate`, `supercharge`, `streamline`, `harness`, `journey`, `realm`, `robust` | W1 |
@@ -374,8 +376,8 @@ less *landscape* and *landscapes*, which name a photo orientation in a photo app
 `anthropomorphic` group holds the third-person forms of that script's S2 verb stems. Only
 the third-person forms are banned: copy addresses the user as *you*, so "wants" in a string
 almost always has the app as its subject, while "you want" stays legal. A third-person
-match is skipped when the token before it is U+FFFC (an argument such as a person's name)
-or one of these person subjects:
+match is skipped when the token before it is U+FFFC, which stands for an argument such as
+a person's name, or one of these person subjects:
 
 | Person subject |
 |---|
@@ -383,6 +385,9 @@ or one of these person subjects:
 | `anyone` |
 | `everyone` |
 | `someone` |
+
+The U+E000 that masks an allowlist term does not skip a match, so "GitHub thinks this
+repo is private" fails even when GitHub is a term.
 
 Several words common in assistant prose stay off the lists because a UI uses them
 literally:
@@ -396,12 +401,14 @@ literally:
   caught by `pascal-case`.
 - *unlock*: a photo app unlocks a locked album.
 
-The patterns below catch implementation leaks that no phrase list can enumerate. The
-finding names the pattern's key:
+The patterns below catch what a phrase list cannot: implementation leaks, and the
+lowercase *us*, which is banned while the abbreviation "US" is not. The finding names
+the pattern's key:
 
 | Key | Pattern | Case | Catches |
 |---|---|---|---|
-| `status-code` | `\b(?:HTTP\|status\|error\|code)\s*[:#]?\s*[1-5][0-9]{2}\b` | ignore | "Error 503", "HTTP 404" |
+| `first-person-us` | `\bus\b` | exact | "Contact us" |
+| `status-code` | `\b(?:HTTP\|status\|error\|code\|returned)\s*[:#]?\s*[1-5][0-9]{2}\b` | ignore | "Error 503", "HTTP 404", "returned 500" |
 | `errno` | `\bE[A-Z]{4,}\b` | exact | "ENOENT", "EACCES" |
 | `camel-case` | `\b[a-z]+[A-Z][A-Za-z0-9]*\b` | exact | "profileId" |
 | `pascal-case` | `\b[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*\b` | exact | "TypeError", "IndexedDB" |
@@ -412,6 +419,29 @@ finding names the pattern's key:
 | `file-name` | `\b[A-Za-z0-9_-]+\.(?:json\|js\|ts\|tsx\|py\|txt\|log\|db\|sqlite\|yaml\|yml)\b` | ignore | "en.json" |
 | `hex-number` | `\b0x[0-9a-f]+\b` | ignore | "0x80070005" |
 | `code-span` | `` ` `` | exact | a backtick |
+
+`errno` also matches an all-caps word of five or more letters that starts with E, such as
+"EXPORT". Sentence case makes such a word rare, and the allowlist covers a justified
+one.
+
+Phrases and patterns are matched together. Where two matches in a rendering overlap, the
+longest wins and consumes its span, so "Tell us" yields the `tell us` phrase and not the
+`first-person-us` pattern as well. Between overlapping matches of equal length, the
+earlier start wins, then the one listed first, phrases before patterns.
+
+The banned checks give these results on worked cases, with `GitHub` as an allowlist term;
+the test in this skill checks each row:
+
+| Message | Finding |
+|---|---|
+| "GitHub thinks this repo is private" | `thinks` (anthropomorphic) |
+| "Open GitHub’s settings" | none |
+| "Tell us more" | `tell us` (assistant) |
+| "Contact us" | `first-person-us` (pattern) |
+| "Print on US Letter" | none |
+| "{name} wants to share an album" | none |
+| "Someone wants to share an album" | none |
+| "Thanks for your patience" | `thanks for your patience` (courtesy) |
 
 Emoji are banned by code point. A literal character inside one of these ranges takes a
 finding with the key `emoji`:
@@ -557,9 +587,12 @@ this shape:
 ```
 
 `terms` lists proper nouns, such as brands and product names. Before the banned phrases
-and patterns run, the scan replaces every whole-word, case-sensitive occurrence of a term
-with U+FFFC, so a term trips no phrase, case or hostname pattern; length and punctuation
-still count it as its own characters. These rules govern the entries:
+and patterns run, the scan replaces every case-sensitive occurrence of a term with U+E000,
+a private-use character that no phrase or pattern matches. An occurrence counts when the
+character on each side of it is not a letter or digit, so "GitHub’s settings" masks
+the term. A masked term trips no phrase, case or hostname pattern, and it does not skip
+an `anthropomorphic` match; length and punctuation still count the term as its own
+characters. These rules govern the entries:
 
 - Each entry excuses exactly one finding of one message. `id` is a full message id, with no
   wildcards.
@@ -634,11 +667,13 @@ instead of restating the tables. Its top-level keys are these:
 - `kinds`: an object from camelCase kind name to an object with `limit` (a positive
   integer), `terminal_period` (`never` or `multi`), `question_mark` (a boolean) and
   `ellipsis` (a boolean).
-- `banned.phrases`: an object from group name to an array of lowercase phrases.
+- `banned.phrases`: an object from group name to an array of lowercase phrases, always
+  matched case-insensitively.
 - `banned.person_subjects`: the lowercase words after which an `anthropomorphic` match is
   skipped.
-- `banned.patterns`: an array of objects with `key`, `pattern` and `ignore_case` (a
-  boolean).
+- `banned.patterns`: an array of objects with `key`, `pattern` and `ignore_case`. The
+  boolean `ignore_case` is required, with no default: true adds the `i` flag, and false
+  keeps the pattern case-sensitive, as `first-person-us` needs.
 - `banned.emoji_ranges`: an array of two-element arrays, each the first and last code point
   of a range as hexadecimal strings without the `U+` prefix.
 - `punctuation.patterns`: an array of objects with `key`, `pattern` and `reads` (`source`

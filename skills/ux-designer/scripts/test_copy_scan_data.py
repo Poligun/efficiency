@@ -446,5 +446,92 @@ class ExampleOutputTest(unittest.TestCase):
                     self.assertIn(rule.group(1), punctuation_keys)
 
 
+TERM_MASK = chr(0xE000)
+TYPOGRAPHIC_APOSTROPHE = chr(0x2019)
+WORKED_CASES_HEADER = ["Message", "Finding"]
+WORKED_CASE_TERMS = ["GitHub"]
+
+
+def render_simple(source: str) -> str:
+    """Render a message whose only ICU syntax is simple arguments."""
+    return re.sub(r"\{\w+\}", OBJECT_REPLACEMENT, source)
+
+
+def banned_findings(source: str, data, terms) -> set[str]:
+    """A reference reading of copy.md's banned-phrase rules, for the worked cases.
+
+    It masks terms with U+E000 at letter-or-digit boundaries, matches phrases
+    case-insensitively as whole words, skips an anthropomorphic match after an
+    argument or a person subject, and lets the longest overlapping match win.
+    """
+    text = render_simple(source)
+    for term in terms:
+        text = re.sub(r"(?<![^\W_])" + re.escape(term) + r"(?![^\W_])",
+                      TERM_MASK, text)
+    phrase_text = text.replace(TYPOGRAPHIC_APOSTROPHE, "'")
+    subjects = set(data["banned"]["person_subjects"])
+    candidates = []
+    order = 0
+    for group, phrases in data["banned"]["phrases"].items():
+        for phrase in phrases:
+            order += 1
+            regex = r"(?<![\w'])" + re.escape(phrase) + r"(?![\w'])"
+            for m in re.finditer(regex, phrase_text, re.IGNORECASE):
+                if group == "anthropomorphic":
+                    before = phrase_text[:m.start()].split()
+                    previous = before[-1] if before else ""
+                    if previous == OBJECT_REPLACEMENT or previous.lower() in subjects:
+                        continue
+                candidates.append((m.start(), m.end(), order, phrase))
+    for entry in data["banned"]["patterns"]:
+        order += 1
+        flags = re.IGNORECASE if entry["ignore_case"] else 0
+        for m in re.finditer(entry["pattern"], text, flags):
+            candidates.append((m.start(), m.end(), order, entry["key"]))
+    candidates.sort(key=lambda c: (-(c[1] - c[0]), c[0], c[2]))
+    taken, found = [], set()
+    for start, end, _, key in candidates:
+        if all(end <= s or start >= e for s, e in taken):
+            taken.append((start, end))
+            found.add(key)
+    return found
+
+
+class BannedMatcherTest(unittest.TestCase):
+    """copy.md's worked cases and good examples hold under its matching rules."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads(DATA_TEXT)
+
+    def test_worked_cases(self):
+        rows = table(WORKED_CASES_HEADER)
+        self.assertTrue(rows)
+        for row in rows:
+            message = row[0].strip('"')
+            expected = set() if row[1] == "none" else {code_items(row[1])[0]}
+            with self.subTest(message=message):
+                self.assertEqual(
+                    banned_findings(message, self.data, WORKED_CASE_TERMS),
+                    expected)
+
+    def test_masked_term_does_not_skip_anthropomorphic(self):
+        found = banned_findings("GitHub thinks this repo is private",
+                                self.data, ["GitHub"])
+        self.assertEqual(found, {"thinks"})
+
+    def test_good_examples_pass(self):
+        rendering = [re.compile(p["pattern"])
+                     for p in self.data["punctuation"]["patterns"]
+                     if p["reads"] == "rendering"]
+        for row in table(EXAMPLES_HEADER):
+            good = row[2].strip('"')
+            with self.subTest(good=good):
+                self.assertEqual(banned_findings(good, self.data, []), set())
+                for pattern in rendering:
+                    self.assertFalse(pattern.search(render_simple(good)))
+                self.assertNotIn("'", good)
+
+
 if __name__ == "__main__":
     unittest.main()

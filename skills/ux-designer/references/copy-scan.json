@@ -38,14 +38,16 @@
         "oops", "whoops", "uh oh", "uh-oh", "hmm", "successfully", "please note",
         "note that", "heads up", "heads-up", "pro tip", "go ahead and", "don't worry",
         "no worries", "hang tight", "sit tight", "it looks like", "looks like you",
-        "it seems", "seems like", "sorry", "unfortunately", "something went wrong",
-        "an error occurred", "an error has occurred", "unexpected error", "click here",
-        "tap here", "tell us", "let's", "we", "we're", "we've", "we'll", "we'd", "us",
-        "our", "ours", "all set", "at this time", "in order to"
+        "looks like there", "it seems", "seems like", "sorry", "unfortunately",
+        "something went wrong", "an error occurred", "an error has occurred",
+        "unexpected error", "click here", "tap here", "tell us", "almost there",
+        "hold on", "a sec", "no problem", "hey there", "let's", "we", "we're", "we've",
+        "we'll", "we'd", "our", "ours", "i couldn't", "i'm", "i've", "all set",
+        "at this time", "in order to"
       ],
       "courtesy": [
-        "please", "thanks for your patience", "we'd love", "enjoy",
-        "ready when you are", "feel free"
+        "please", "thanks", "thank you", "thanks for your patience", "we'd love",
+        "enjoy", "ready when you are", "feel free"
       ],
       "condescension": [
         "simply", "just need to", "just click", "just tap", "just select",
@@ -82,7 +84,8 @@
     },
     "person_subjects": ["who", "anyone", "everyone", "someone"],
     "patterns": [
-      {"key": "status-code", "pattern": "\\b(?:HTTP|status|error|code)\\s*[:#]?\\s*[1-5][0-9]{2}\\b", "ignore_case": true},
+      {"key": "first-person-us", "pattern": "\\bus\\b", "ignore_case": false},
+      {"key": "status-code", "pattern": "\\b(?:HTTP|status|error|code|returned)\\s*[:#]?\\s*[1-5][0-9]{2}\\b", "ignore_case": true},
       {"key": "errno", "pattern": "\\bE[A-Z]{4,}\\b", "ignore_case": false},
       {"key": "camel-case", "pattern": "\\b[a-z]+[A-Z][A-Za-z0-9]*\\b", "ignore_case": false},
       {"key": "pascal-case", "pattern": "\\b[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*\\b", "ignore_case": false},

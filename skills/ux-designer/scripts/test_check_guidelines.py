@@ -21,47 +21,62 @@ sys.path.insert(0, HERE)
 
 import check_guidelines as cg  # noqa: E402
 
-BUDGET = """## Inventory budget
+HEADER = "| Surface | State | Interactive elements | Messages | Words |\n|---|---|---|---|---|\n"
+ROWS = {
+    ("page", "base"): "| page | base | 24 | 40 | 150 |\n",
+    ("page", "dialog"): "| page | dialog | 8 | 12 | 60 |\n",
+    ("popup", "base"): "| popup | base | 12 | 20 | 60 |\n",
+    ("popup", "dialog"): "| popup | dialog | 6 | 8 | 40 |\n",
+}
 
-| Surface | State | Interactive elements | Messages | Words |
-|---|---|---|---|---|
-| page | screen | 24 | 40 | 150 |
-| popup | screen | 12 | 20 | 60 |
-"""
+
+def budget(rows: str | None = None) -> str:
+    if rows is None:
+        rows = "".join(ROWS.values())
+    return "## Inventory budget\n\nThe budget:\n\n" + HEADER + rows + "\n"
 
 
-def rule(rule_id: str, enforcement: str | None = None) -> str:
-    """One rule section; enforcement defaults to the ADR's."""
-    if enforcement is None:
-        enforcement = cg.ADR_RULES[rule_id]
-    return (f"### {rule_id}: A rule\n\nEnforced by: {enforcement}.\n\n"
-            "The body of the rule.\n\n")
+NEAR_MISSES = ("A reviewer leaves these near misses alone:\n\n"
+               "- A near miss.\n\n")
+
+
+def rule(rule_id: str, enforcement: str | None = None, text: str | None = None,
+         near_misses: str = NEAR_MISSES) -> str:
+    """One rule section; text and enforcement default to the ADR's."""
+    adr_text, adr_enforcement = cg.ADR_RULES.get(rule_id, ("A new rule", None))
+    text = adr_text if text is None else text
+    enforcement = adr_enforcement if enforcement is None else enforcement
+    return (f"### {rule_id}: {text}\n\nEnforced by: {enforcement}.\n\n"
+            f"The body of the rule.\n\n{near_misses}")
 
 
 def files(skip: tuple[str, ...] = (), extra_generic: str = "",
-          extra_material3: str = "", budget: str = BUDGET) -> tuple[str, str]:
-    generic = "# Generic\n\n" + budget + "\n## Rules\n\n" + "".join(
+          extra_material3: str = "", budget_text: str | None = None
+          ) -> tuple[str, str]:
+    budget_text = budget() if budget_text is None else budget_text
+    generic = "# Generic\n\n" + budget_text + "## Rules\n\n" + "".join(
         rule(i) for i in cg.ADR_RULES if i.startswith("UX-") and i not in skip)
-    material3 = "# Material 3\n\n" + "".join(
+    material3 = "# Material 3\n\n## Rules\n\n" + "".join(
         rule(i) for i in cg.ADR_RULES if i.startswith("M3-") and i not in skip)
     return generic + extra_generic, material3 + extra_material3
 
 
+def read(path: str) -> str:
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
 class TestRealFiles(unittest.TestCase):
     def test_real_files_pass(self):
-        with open(cg.GENERIC, encoding="utf-8") as handle:
-            generic = handle.read()
-        with open(cg.MATERIAL3, encoding="utf-8") as handle:
-            material3 = handle.read()
-        report = cg.check(generic, material3)
+        report = cg.check(read(cg.GENERIC), read(cg.MATERIAL3))
         self.assertEqual(report.errors, [])
+        self.assertEqual(report.notes, [])
 
-    def test_real_budget_has_page_and_popup_rows(self):
-        with open(cg.GENERIC, encoding="utf-8") as handle:
-            rows = cg.parse_budget(handle.read())
-        surfaces = {(row["Surface"], row["State"]) for row in rows}
-        self.assertIn(("page", "screen"), surfaces)
-        self.assertIn(("popup", "screen"), surfaces)
+    def test_real_budget_has_the_four_rows(self):
+        rows, problems = cg.parse_budget(read(cg.GENERIC))
+        self.assertEqual(problems, [])
+        self.assertEqual({(r["Surface"], r["State"]) for r in rows},
+                         cg.BUDGET_KEYS)
 
     def test_cli_exit_zero_on_real_files(self):
         result = subprocess.run([sys.executable, SCRIPT],
@@ -112,6 +127,26 @@ class TestFailures(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertTrue(errors[0].startswith("wrong file: M3-2"))
 
+    def test_leading_zero_rejected(self):
+        generic, material3 = files(skip=("UX-1",))
+        generic += rule("UX-1").replace("### UX-1:", "### UX-01:")
+        errors = self.errors(generic, material3)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("malformed ID: UX-01"))
+
+    def test_rule_text_mismatch(self):
+        generic, material3 = files(skip=("UX-2",))
+        generic += rule("UX-2", text="Elements do not overlap")
+        errors = self.errors(generic, material3)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("rule text: UX-2"))
+
+    def test_ux9_with_adr_suffix_rejected(self):
+        generic, material3 = files(skip=("UX-9",))
+        generic += rule("UX-9", text=cg.ADR_RULES["UX-9"][0] + " (ADR 0040)")
+        errors = self.errors(generic, material3)
+        self.assertTrue(errors[0].startswith("rule text: UX-9"))
+
     def test_enforcement_mismatch(self):
         generic, material3 = files(skip=("UX-3",))
         generic += rule("UX-3", "judgment")
@@ -128,10 +163,32 @@ class TestFailures(unittest.TestCase):
 
     def test_enforcement_line_missing(self):
         generic, material3 = files(skip=("UX-10",))
-        generic += "### UX-10: A rule\n\nThe body comes first.\n\nEnforced by: judgment.\n"
+        generic += (f"### UX-10: {cg.ADR_RULES['UX-10'][0]}\n\nThe body comes "
+                    f"first.\n\nEnforced by: judgment.\n\n{NEAR_MISSES}")
         errors = self.errors(generic, material3)
         self.assertEqual(len(errors), 1)
         self.assertIn("no 'Enforced by:' line", errors[0])
+
+    def test_near_miss_list_missing(self):
+        generic, material3 = files(skip=("UX-11",))
+        generic += rule("UX-11", near_misses="")
+        errors = self.errors(generic, material3)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("near misses: UX-11"))
+
+    def test_near_miss_intro_without_list(self):
+        generic, material3 = files(skip=("M3-6",))
+        material3 += rule("M3-6", near_misses=(
+            "A reviewer leaves these near misses alone:\n\nNothing.\n\n"))
+        errors = self.errors(generic, material3)
+        self.assertTrue(errors[0].startswith("near misses: M3-6"))
+
+    def test_near_miss_list_of_next_rule_does_not_count(self):
+        generic, material3 = files(skip=("UX-12", "UX-13"))
+        generic += rule("UX-12", near_misses="") + rule("UX-13")
+        errors = self.errors(generic, material3)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("near misses: UX-12"))
 
     def test_unknown_family(self):
         errors = self.errors(*files(extra_generic=rule("XY-1", "judgment")))
@@ -151,17 +208,59 @@ class TestFailures(unittest.TestCase):
         self.assertIn("M3-9", errors[0])
 
     def test_new_id_with_empty_enforcement(self):
-        errors = self.errors(*files(extra_generic="### UX-14: A rule\n\nEnforced by:\n"))
+        extra = "### UX-14: A rule\n\nEnforced by:\n\n" + NEAR_MISSES
+        errors = self.errors(*files(extra_generic=extra))
         self.assertTrue(any("empty 'Enforced by:'" in e for e in errors))
 
-    def test_budget_table_missing(self):
-        errors = self.errors(*files(budget=""))
-        self.assertEqual(len(errors), 1)
-        self.assertTrue(errors[0].startswith("budget:"))
 
-    def test_budget_cell_not_an_integer(self):
-        errors = self.errors(*files(budget=BUDGET.replace("| 150 |", "| ~150 |")))
-        self.assertTrue(errors[0].startswith("budget:"))
+class TestBudget(unittest.TestCase):
+    def budget_errors(self, rows):
+        report = cg.check(*files(budget_text=budget(rows)))
+        self.assertFalse(report.ok)
+        self.assertTrue(all(e.startswith("budget:") for e in report.errors),
+                        report.errors)
+        return report.errors
+
+    def test_budget_table_missing(self):
+        report = cg.check(*files(budget_text=""))
+        self.assertEqual(len(report.errors), 1)
+        self.assertTrue(report.errors[0].startswith("budget:"))
+
+    def test_row_missing(self):
+        rows = "".join(v for k, v in ROWS.items() if k != ("popup", "dialog"))
+        errors = self.budget_errors(rows)
+        self.assertEqual(errors, ["budget: row popup/dialog is missing"])
+
+    def test_row_repeated(self):
+        rows = "".join(ROWS.values()) + ROWS[("page", "base")]
+        errors = self.budget_errors(rows)
+        self.assertEqual(errors, ["budget: row page/base appears 2 times"])
+
+    def test_unknown_row(self):
+        rows = "".join(ROWS.values()) + "| page | screen | 1 | 1 | 1 |\n"
+        errors = self.budget_errors(rows)
+        self.assertEqual(errors, ["budget: row page/screen is not a known "
+                                  "surface and state"])
+
+    def test_zero_rejected(self):
+        rows = "".join(ROWS.values()).replace("| 6 | 8 | 40 |", "| 0 | 8 | 40 |")
+        errors = self.budget_errors(rows)
+        self.assertIn("not a positive integer", errors[0])
+
+    def test_non_ascii_digits_rejected(self):
+        # "١٢" (Arabic-Indic twelve) and "²" pass str.isdigit(); the budget
+        # accepts ASCII digits only.
+        for cell in ("١٢", "²", "~150", "-3", "1.5"):
+            rows = "".join(ROWS.values()).replace("| 150 |", f"| {cell} |")
+            errors = self.budget_errors(rows)
+            self.assertIn("not a positive integer", errors[0], cell)
+
+    def test_rows_parse_as_integers(self):
+        rows, problems = cg.parse_budget(budget())
+        self.assertEqual(problems, [])
+        self.assertEqual(rows[0], {"Surface": "page", "State": "base",
+                                   "Interactive elements": 24,
+                                   "Messages": 40, "Words": 150})
 
 
 class TestNewRules(unittest.TestCase):
@@ -173,20 +272,31 @@ class TestNewRules(unittest.TestCase):
         self.assertIn("UX-14", report.notes[0])
 
 
-class TestParsing(unittest.TestCase):
-    def test_heading_in_code_fence_ignored(self):
+class TestFences(unittest.TestCase):
+    def test_backtick_fence_ignored(self):
         fence = "```markdown\n### UX-99: An example\n\nEnforced by: judgment.\n```\n"
         self.assertTrue(cg.check(*files(extra_generic=fence)).ok)
+
+    def test_tilde_fence_ignored(self):
+        fence = "~~~\n### UX-99: An example\n~~~\n"
+        self.assertTrue(cg.check(*files(extra_generic=fence)).ok)
+
+    def test_backticks_inside_tilde_fence_do_not_close_it(self):
+        fence = "~~~\n```\n### UX-99: An example\n```\n### UX-98: Another\n~~~\n"
+        self.assertTrue(cg.check(*files(extra_generic=fence)).ok)
+
+    def test_shorter_fence_does_not_close_a_longer_one(self):
+        fence = "````\n```\n### UX-99: An example\n````\n"
+        self.assertTrue(cg.check(*files(extra_generic=fence)).ok)
+
+    def test_heading_after_closed_fence_counts(self):
+        extra = "~~~\nexample\n~~~\n\n" + rule("UX-15", "judgment")
+        report = cg.check(*files(extra_generic=extra))
+        self.assertTrue(any("UX-15" in e for e in report.errors))
 
     def test_other_heading_levels_ignored(self):
         extra = "## UX-1: Not a rule heading\n\n#### UX-2: Nor this\n"
         self.assertTrue(cg.check(*files(extra_generic=extra)).ok)
-
-    def test_budget_rows_parse_as_integers(self):
-        rows = cg.parse_budget(BUDGET)
-        self.assertEqual(rows[0], {"Surface": "page", "State": "screen",
-                                   "Interactive elements": 24,
-                                   "Messages": 40, "Words": 150})
 
 
 class TestCli(unittest.TestCase):

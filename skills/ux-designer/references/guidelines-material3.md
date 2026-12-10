@@ -30,7 +30,7 @@ Enforced by: check `spacing-grid`.
 
 Material 3 aligns
 [spacing](https://m3.material.io/foundations/layout/understanding-layout/spacing) to a grid
-of 4dp increments, and at device scale factor 1 a dp is one CSS pixel. The check reads the
+of 4dp increments, and the suite treats one CSS pixel as one dp. The check reads the
 computed `padding`, `margin`, `gap`, `row-gap` and `column-gap` of every visible element the
 app renders, and reports a nonzero value that is not a multiple of 4 CSS pixels. Each finding
 cites M3-1 with the element, the property and the value. Spacing utilities on the app's token
@@ -51,12 +51,23 @@ A reviewer leaves these near misses alone:
 Enforced by: check `target-size`.
 
 Material 3's
-[accessibility guidance](https://m3.material.io/foundations/accessible-design/accessibility-basics) sets 48×48dp
-as the minimum target for any interactive element, whatever the size of its visible part.
-The check measures the hit area of every interactive element, which is its border box
-together with any target extension the component declares, and reports a hit area narrower
-or shorter than 48 CSS pixels. Each finding cites M3-2 with the element and its size. A 24px
-icon inside a 48px icon button passes, because the button is the target.
+[accessibility guidance](https://m3.material.io/foundations/accessible-design/accessibility-basics)
+sets 48×48dp as the minimum target for any interactive element, whatever the size of its
+visible part. The check finds the interactive elements by role in the accessibility tree, as
+UX-4 counts them. Listener inspection through the Chrome DevTools Protocol's
+`DOMDebugger.getEventListeners` does not serve here, because React attaches its event
+listeners to the root container rather than to each element. The check then measures each
+element's hit area: the union of its border box and its declared target extension. Two
+declarations count as a target extension:
+
+- Material Web draws a touch-target element inside each control's shadow root, sized to the
+  minimum target, and the check reads its box through the open shadow root.
+- A component the app builds marks its extension with a `data-touch-target` attribute on the
+  element that draws it.
+
+The check reports a hit area narrower or shorter than 48 CSS pixels, citing M3-2 with the
+element and its size. A 24px icon inside a 48px icon button passes, because the button is the
+target.
 
 A reviewer leaves these near misses alone:
 
@@ -64,8 +75,8 @@ A reviewer leaves these near misses alone:
   criterion 2.5.8 exempts inline targets as well.
 - A control whose visible part is small but whose declared target extension reaches 48 CSS
   pixels. The check passes it, and a reviewer does not ask for a larger visual.
-- An element that takes focus only from a script, with `tabindex="-1"` and no pointer
-  handler, such as a heading that receives focus after navigation.
+- An element that takes focus only from a script, with `tabindex="-1"` and no interactive
+  role, such as a heading that receives focus after navigation.
 
 ### M3-3: Scrolling goes through the `Scrollable` primitive; no native scroll bar shows
 
@@ -135,8 +146,10 @@ The Material 3 specification describes each component by the job it does. A scre
 departs from Material 3 usually picked a component for its look rather than its job, or put
 content in a container that the content did not need. The recorded case is a set of
 pipelines shown as cards with no way to collapse them. The designer applies this rule in
-the structure pass and again in review, using the guidance below, and cites the component's page on m3.material.io for any
-decision the guidance does not settle.
+the structure pass and again in review, using the guidance below, and cites the component's
+page on m3.material.io for any decision the guidance does not settle. Each guidance item
+ends in a tag: `[spec]` marks a restatement of the Material 3 specification, and `[house]`
+marks this file's guidance where the specification is silent.
 
 A reviewer leaves these near misses alone:
 
@@ -151,14 +164,15 @@ Choose the collection component by what the user does with the items:
 
 - Use a [list](https://m3.material.io/components/lists/guidelines) when the items share one
   structure and the user scans them or picks one: jobs, files, profiles and settings are
-  lists.
-- Use a table when the user compares more than about three attributes across the items, or
-  sorts by them.
+  lists. [spec]
 - Use [cards](https://m3.material.io/components/cards/guidelines) when each item is one
   subject with its own content and actions, the items differ in kind or carry media, or the
-  user acts on each item as a whole by opening, dragging or dismissing it.
+  user acts on each item as a whole by opening, dragging or dismissing it. [spec]
+- Use a table when the user compares more than about three attributes across the items, or
+  sorts by them. Material 3 has no data table component, so the component layer builds one
+  over the tokens. [house]
 - Never nest a card inside a card; a group inside a card is a list or a section with a
-  heading.
+  heading. [house]
 
 A homogeneous collection drawn as cards repeats a border, an elevation and padding per item
 without adding information, and it fits fewer items above the fold than a list of the same
@@ -168,10 +182,11 @@ items.
 
 Group content by the lightest means that makes the grouping clear, in this order:
 
-1. Use proximity and the spacing scale to separate groups.
-2. Add a heading or a divider when the groups need names or a visible boundary.
+1. Use proximity and the spacing scale to separate groups. [house]
+2. Add a heading or a divider when the groups need names or a visible boundary. [house]
 3. Add a container, starting with a tonal surface from the surface-container colour roles
    and moving to an outlined or elevated card only when the group needs to stand out.
+   [house]
 
 A container is warranted when the group reads as one unit distinct from its neighbours: the
 user acts on it as a whole, it scrolls on its own, or it sits at the same level as unrelated
@@ -183,28 +198,31 @@ Make a section collapsible when it repeats a block of detail per item and the us
 detail for one item at a time. The section follows this pattern:
 
 - Each item shows a one-line summary: its name, its status and the one count that matters.
+  [house]
 - The summary row ends in an icon button that expands the detail beneath it and reports its
-  state through `aria-expanded`.
+  state through `aria-expanded`. [house]
 - An item that needs attention, such as one with an error or one that is running, starts
-  expanded; the rest start collapsed.
+  expanded; the rest start collapsed. [house]
 - When the summary already carries everything the user acts on, the detail goes and the
-  section stays a plain list.
+  section stays a plain list. [house]
 
 #### Actions and selection
 
 Match each control to the job the specification assigns it:
 
-- Give a region at most one filled
-  [button](https://m3.material.io/components/all-buttons), for its primary action; use tonal
-  or outlined buttons for secondary actions and text buttons for low-emphasis actions and
-  dialog actions.
+- Use a filled [button](https://m3.material.io/components/all-buttons) for the primary
+  action, tonal or outlined buttons for secondary actions, and text buttons for low-emphasis
+  actions and dialog actions. [spec]
+- Give a region one filled button at most. [house]
 - Use a switch for a setting that applies at once, and a checkbox for selecting items or for
-  a setting applied when a form is submitted.
+  a setting applied when a form is submitted. [spec]
 - Use filter chips to narrow a collection, and
   [segmented buttons](https://m3.material.io/components/segmented-buttons/guidelines) to
-  choose among two to five options of one view.
+  choose among two to five options of one view. [spec]
 - Use a [navigation bar](https://m3.material.io/components/navigation-bar/guidelines) of
-  three to five destinations at compact width, a navigation rail or drawer at medium width
-  and wider, and tabs for peer views within one screen rather than for app destinations.
+  three to five destinations at compact width, and a navigation rail at medium width and
+  wider, collapsed or expanded. Material 3 Expressive (2025) replaces the navigation drawer
+  with the expanded navigation rail. [spec]
+- Use tabs for peer views within one screen, not for app destinations. [spec]
 - Use a snackbar for brief feedback on an action, with one action at most, and a dialog only
-  when the user must decide before continuing.
+  when the user must decide before continuing. [spec]

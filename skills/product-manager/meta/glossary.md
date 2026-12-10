@@ -29,11 +29,14 @@ tracker vocabulary is in [pm-setup/meta/glossary.md](../../pm-setup/meta/glossar
   design seam, from the narrowest to the widest; the scope `none` belongs to every
   vocabulary and marks a region that shows nothing beyond the app's own navigation. A
   feature sits in a region whose scope equals the scope the feature depends on.
-- **UX-10 candidate**: a region whose scope is wider than that of its nearest ancestor
-  whose scope is not `none`, as the checker's mechanical test reports it. UX-10 (a region
-  sits inside a scope it does not use) stays a judgment rule: the product manager raises
-  each candidate on a placed feature with the owner, and the screen map records a break
-  as built by listing `UX-10` on the region's line.
+- **UX-10 hit**: a region whose scope is wider than that of its nearest ancestor whose
+  scope is not `none`, as the checker's mechanical test finds it. UX-10 (a region sits
+  inside a scope it does not use) stays a judgment rule, so a hit is not an error. A hit
+  that the region's map line does not record is reported as a map warning, and the
+  screen map records a break as built by listing `UX-10` on the region's line.
+- **UX-10 candidate**: a UX-10 hit on a region that a requirements file places a feature
+  in, which the map does not record. The checker exits 3 on a candidate, and the product
+  manager resolves it with the owner before the handoff.
 - **Design seam**: the file `.claude/design.md`, which names a repository's apps, scope
   vocabulary, design paths and design commands, so the design skills read it instead of
   hardcoding either. The template is

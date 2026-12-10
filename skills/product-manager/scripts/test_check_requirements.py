@@ -329,7 +329,7 @@ class ScreenMapTest(unittest.TestCase):
         smap, found = cr.parse_screen_map(cr.read(MAP), MAP, SCOPES)
         self.assertEqual(found, [])
         self.assertEqual(smap.app, "web")
-        self.assertEqual(cr.map_candidates(cr.Atlas(SCOPES, [smap])), [])
+        self.assertEqual(cr.map_hits(cr.Atlas(SCOPES, [smap])), [])
 
     def test_reference_example_parses(self):
         # The worked example in references/screen-map.md must satisfy this checker.
@@ -338,7 +338,7 @@ class ScreenMapTest(unittest.TestCase):
         smap, found = cr.parse_screen_map(example, "example.md", ["album", "library", "machine"])
         self.assertEqual(found, [])
         atlas = cr.Atlas(["album", "library", "machine"], [smap])
-        self.assertEqual(cr.map_candidates(atlas), [])
+        self.assertEqual(cr.map_hits(atlas), [])
         self.assertEqual(atlas.wider_than_context(smap.regions["cache-usage"]).id, "album-view")
 
     def test_reference_example_line_parses(self):
@@ -411,14 +411,14 @@ class ScreenMapTest(unittest.TestCase):
                 "strip | panel | none | - | A tab strip.\n"
                 "jobs | strip | instance | - | Jobs across the installation.\n")
         smap, _ = self.parse(body)
-        found = cr.map_candidates(cr.Atlas(SCOPES, [smap]))
+        found = cr.map_hits(cr.Atlas(SCOPES, [smap]))
         # The none-scoped strip is skipped; the nearest scoped ancestor is the panel. A hit
         # on a region no requirements file places is a warning, never a failure.
         self.assertEqual([f.level for f in found], ["warning"])
-        self.assertIn("UX-10 candidate", found[0].message)
+        self.assertIn("UX-10 hit:", found[0].message)
         self.assertIn("'panel' (account)", found[0].message)
         smap, _ = self.parse(body.replace("installation.\n", "installation. | UX-10\n"))
-        self.assertEqual(cr.map_candidates(cr.Atlas(SCOPES, [smap])), [])
+        self.assertEqual(cr.map_hits(cr.Atlas(SCOPES, [smap])), [])
 
 
 class SeamTest(unittest.TestCase):

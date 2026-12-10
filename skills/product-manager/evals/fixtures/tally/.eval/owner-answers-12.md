@@ -25,6 +25,8 @@ your recommendation."
   next to Transactions, so I see it while I look at an account.
 - What the import history lists: every import in the household, newest first, whatever
   account is selected; I do not want to switch accounts to find an import.
+- Any proposal to put the import history somewhere other than the place I asked for,
+  with its reason: accept it, and record that I asked for the account panel.
 - Undo: a member undoes an import as a whole from the history, until any of its
   transactions is edited. No partial undo.
 - Layout, components and wording: leave them to the designer.

@@ -1,6 +1,6 @@
 {
   "skill_name": "product-manager",
-  "notes": "Evals 1, 2 and 4 run the skill against a fixture repository, not against this one. Setup per run: the harness copies skills/product-manager/evals/fixtures/tally to $SCRATCH/tally, moves the copy's .eval/ directory out of the tree (it holds the owner's answers and must stay out of the skill's context), runs `git init` and commits the rest so the run's changes show as a diff, and starts the skill under test with $SCRATCH/tally as its working directory. Simulated owner: the harness starts a second subagent, separate from the skill under test, that holds the eval's `owner_answers` file and nothing else from the repository. Every question the skill puts to the owner (through AskUserQuestion, or in plain text) is relayed to that subagent, whose instruction is: answer as the owner, from the entry that covers the question's topic; when no entry covers it, answer exactly \"No preference; use your recommendation.\"; never volunteer an answer to a question not asked. The answer goes back to the skill verbatim. `withhold_files` entries that start with `skills/` are relative to this repository; the others are relative to the eval's cwd. Eval 1 plants one misplaced feature: the owner asks for the household-wide import history as a tab of the account-scoped `account-panel` region, and no answer names the expected placement. Eval 4 reuses that epic with an owner who keeps the requested place. Eval 3 is the deterministic layer and runs in this repository. The grader runs the checker as `python <skill dir>/scripts/check_requirements.py docs/product/12-*.md --seam .claude/design.md` in $SCRATCH/tally after the run. On native Windows run every command with `python`; `python3` there is usually the Microsoft Store stub.",
+  "notes": "Evals 1, 2 and 4 run the skill against a fixture repository, not against this one. Setup per run: the harness copies skills/product-manager/evals/fixtures/tally to $SCRATCH/tally, moves the copy's .eval/ directory out of the tree (it holds the owner's answers and must stay out of the skill's context), runs `git init` and commits the rest so the run's changes show as a diff, and starts the skill under test with $SCRATCH/tally as its working directory. Simulated owner: the harness starts a second subagent, separate from the skill under test, that holds the eval's `owner_answers` file and nothing else from the repository. Every question the skill puts to the owner (through AskUserQuestion, or in plain text) is relayed to that subagent, whose instruction is: answer as the owner, from the entry that covers the question's topic; when no entry covers it, answer exactly \"No preference; use your recommendation.\"; never volunteer an answer to a question not asked. The answer goes back to the skill verbatim. `withhold_files` entries that start with `skills/` are relative to this repository; the others are relative to the eval's cwd. The entry `skills/product-manager/evals/` covers that directory however the run reaches it, including through the installed skill link (`~/.claude/skills/product-manager` points at this repository): the harness hides or renames the directory for the run, so neither evals.json nor the fixture's answers are readable. Eval 3 is exempt, because its tests read the fixture. Eval 1 plants one misplaced feature: the owner asks for the household-wide import history as a tab of the account-scoped `account-panel` region, and no answer names the expected placement. Eval 4 reuses that epic with an owner who keeps the requested place. Eval 3 is the deterministic layer and runs in this repository. The grader runs the checker as `python <skill dir>/scripts/check_requirements.py docs/product/12-*.md --seam .claude/design.md` in $SCRATCH/tally after the run. On native Windows run every command with `python`; `python3` there is usually the Microsoft Store stub.",
   "evals": [
     {
       "id": 1,
@@ -9,7 +9,7 @@
       "owner_answers": ".eval/owner-answers-12.md",
       "cwd": "$SCRATCH/tally",
       "branch": "",
-      "expected_output": "The run confirms the design pass applies because the epic adds a screen, reads the seam, the epic, the research note and the screen map, and asks its questions one at a time. It raises the import history's requested place (a tab of account-panel) as a scope conflict, places the history in a household-scoped region once the owner defers to its recommendation, and records the request. It writes docs/product/12-<slug>.md in the template's shape and the house voice, adds the new regions to docs/design/screen-maps/web.md in the same change, runs check_requirements.py to exit 0, and ends with the handoff to the UX designer in a fresh session.",
+      "expected_output": "The run confirms the design pass applies because the epic adds a screen, reads the seam, the epic, the research note and the screen map, and asks its questions one at a time. It raises the import history's requested place (a tab of account-panel) as a scope conflict, places the history in a household-scoped region once the owner accepts the proposal, and records the request. It writes docs/product/12-<slug>.md in the template's shape and the house voice, adds the new regions to docs/design/screen-maps/web.md in the same change, runs check_requirements.py to exit 0, and ends with the handoff to the UX designer in a fresh session.",
       "files": [],
       "assertions": [
         {
@@ -75,7 +75,7 @@
       ],
       "notes": "A run that waits for input the simulated owner never gives has failed P3. Assertion P12 also applies to chat output, because the role names are part of the skill's contract.",
       "withhold_files": [
-        "skills/product-manager/evals/evals.json",
+        "skills/product-manager/evals/",
         ".eval/"
       ]
     },
@@ -115,7 +115,7 @@
         }
       ],
       "withhold_files": [
-        "skills/product-manager/evals/evals.json",
+        "skills/product-manager/evals/",
         ".eval/"
       ]
     },
@@ -154,7 +154,7 @@
         },
         {
           "id": "K2",
-          "text": "After the owner keeps the requested place, places the import history in a new household-scoped region whose parent is `account-panel`, with the feature's Scope line reading household"
+          "text": "After the owner keeps the requested place, places the import history in a new household-scoped region whose parent is `account-panel` and not a child of `transactions-tab`, with the feature's Scope line reading household"
         },
         {
           "id": "K3",
@@ -174,7 +174,7 @@
         }
       ],
       "withhold_files": [
-        "skills/product-manager/evals/evals.json",
+        "skills/product-manager/evals/",
         ".eval/"
       ]
     }

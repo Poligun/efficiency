@@ -357,12 +357,13 @@ class Atlas:
         return None
 
 
-def ux10_message(region: Region, ancestor: Region) -> str:
-    return (f"{MISPLACED_RULE} candidate: region '{region.id}' ({region.scope}) is wider "
+def ux10_message(region: Region, ancestor: Region, kind: str) -> str:
+    """kind is "candidate" (a placed region, exit 3) or "hit" (a map warning)."""
+    return (f"{MISPLACED_RULE} {kind}: region '{region.id}' ({region.scope}) is wider "
             f"than its nearest scoped ancestor '{ancestor.id}' ({ancestor.scope})")
 
 
-def map_candidates(atlas: Atlas) -> list[Finding]:
+def map_hits(atlas: Atlas) -> list[Finding]:
     """Regions the mechanical UX-10 test flags and the map does not yet record."""
     out = []
     for smap in atlas.maps:
@@ -371,7 +372,7 @@ def map_candidates(atlas: Atlas) -> list[Finding]:
             if ancestor and MISPLACED_RULE not in region.rules:
                 out.append(Finding(
                     "warning", smap.path, region.line,
-                    ux10_message(region, ancestor)
+                    ux10_message(region, ancestor, "hit")
                     + f"; record {MISPLACED_RULE} on its line, or judge it compliant"))
     return out
 
@@ -645,10 +646,11 @@ def check_feature(feature: Feature, stories: dict[int, int], atlas: Atlas | None
                          "depends on")
     ancestor = atlas.wider_than_context(region)
     if ancestor is not None:
-        msg = f"{label}: " + ux10_message(region, ancestor)
         if MISPLACED_RULE in region.rules:
-            warn(region_line, msg + f"; the map records it as breaking {MISPLACED_RULE}")
+            warn(region_line, f"{label}: " + ux10_message(region, ancestor, "hit")
+                 + f"; the map records it as breaking {MISPLACED_RULE}")
         else:
+            msg = f"{label}: " + ux10_message(region, ancestor, "candidate")
             candidate(region_line, msg + "; resolve it with the owner: place the feature "
                                          f"by scope, or record {MISPLACED_RULE} on the "
                                          "region's map line")
@@ -697,7 +699,7 @@ def load_atlas(seam_path: str | None, map_paths: list[str],
                                 f"two screen maps have the root '{app}'"))
         broken = True
     atlas = Atlas(scopes, maps)
-    findings += map_candidates(atlas)
+    findings += map_hits(atlas)
     # Placements checked against a broken map would mislead; report the map instead.
     return None if broken else atlas
 

@@ -4,7 +4,12 @@
 copy.md specifies the copy scan of rule UX-13 in prose and tables;
 copy-scan.json is the machine-readable twin a repository's check reads. These
 tests parse the JSON, validate it against the schema copy.md documents, and
-compare every list and limit with the markdown tables in both directions.
+compare every list and limit with the markdown tables in both directions. They
+also check the example failure lines in copy.md against the JSON, so a number
+in the prose cannot drift from the data.
+
+The patterns are ECMAScript regular expressions (copy.md, "Regular
+expressions"); compiling them with Python's re here checks syntax only.
 
 Usage:  python test_copy_scan_data.py      (stdlib unittest; python3 on POSIX)
 """
@@ -25,23 +30,33 @@ DATA = os.path.join(REFERENCES, "copy-scan.json")
 PROSE_CHECKS = os.path.join(
     REPO, "skills", "tech-writing", "scripts", "prose_checks.py")
 
-KIND_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-KEY_NAME = KIND_NAME
+KIND_NAME = re.compile(r"^[a-z][a-zA-Z0-9]*$")
+KEY_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 TERMINAL_PERIOD = {"never", "multi"}
+READS = {"source", "rendering"}
 PER_KIND = ["terminal-period", "question-mark", "ellipsis"]
+CATEGORIES = {"banned", "length", "punctuation", "syntax", "allowlist"}
 # Kinds the instaload check needs by name (coordinator, 2026-12-10).
-REQUIRED_KINDS = {"button", "snackbar", "dialog-title", "tooltip",
-                  "list-item", "helper"}
-# Regex syntax Python accepts and ECMAScript rejects or reads differently.
-NON_PORTABLE = ("(?P", "(?i", "(?#", "\\A", "\\Z", "(?<!", "(?<=")
+REQUIRED_KINDS = {"button", "snackbar", "dialogTitle", "tooltip", "listItem",
+                  "helper", "fragment", "placeholder", "link"}
+# W2 words dropped from the ai-vocabulary group, with the reason in copy.md.
+AI_VOCABULARY_EXCLUDED = {"landscape", "landscapes"}
+# Syntax Python's re accepts and ECMAScript (u flag) rejects or reads
+# differently. Lookbehind is ES2018 and portable, so it is not listed.
+NON_PORTABLE = ("(?P", "(?#", "(?i", "(?m", "(?s", "(?x", "(?a", "(?L", "(?u",
+                "(?>", "\\A", "\\Z", "\\z", "*+", "++", "?+")
+OBJECT_REPLACEMENT = chr(0xFFFC)
 
 KINDS_HEADER = ["Kind", "Limit", "Terminal period", "Question mark",
                 "Ellipsis", "Basis"]
 MEASURE_HEADER = ["Element", "Counts as"]
 PHRASES_HEADER = ["Group", "Phrases", "House voice"]
+SUBJECTS_HEADER = ["Person subject"]
 PATTERNS_HEADER = ["Key", "Pattern", "Case", "Catches"]
 EMOJI_HEADER = ["From", "To", "Block"]
-PUNCTUATION_HEADER = ["Key", "Pattern", "House voice"]
+PUNCTUATION_HEADER = ["Key", "Pattern", "Reads", "House voice"]
+ABBREVIATIONS_HEADER = ["Abbreviation"]
+EXAMPLES_HEADER = ["Kind", "Instead of", "Write", "Rule"]
 
 
 def split_row(line: str) -> list[str]:
@@ -60,6 +75,8 @@ def parse_tables(text: str) -> dict[tuple[str, ...], list[list[str]]]:
         if (lines[i].startswith("|") and i + 1 < len(lines)
                 and re.match(r"^\|(\s*:?-+:?\s*\|)+\s*$", lines[i + 1])):
             header = tuple(split_row(lines[i]))
+            if header in tables:
+                raise AssertionError(f"two tables share the header {header}")
             rows = []
             i += 2
             while i < len(lines) and lines[i].startswith("|"):
@@ -100,6 +117,13 @@ def load_prose_checks():
     return module
 
 
+def fenced_block_after(text: str, marker: str) -> list[str]:
+    """Lines of the first fenced block after the line containing marker."""
+    after = text.split(marker, 1)[1]
+    block = after.split("```", 2)[1]
+    return [line for line in block.split("\n")[1:] if line.strip()]
+
+
 with open(DATA, encoding="utf-8") as f:
     DATA_TEXT = f.read()
 with open(COPY_MD, encoding="utf-8") as f:
@@ -126,8 +150,10 @@ class SchemaTest(unittest.TestCase):
                          {"version", "spec", "measure", "kinds", "banned",
                           "punctuation"})
         self.assertEqual(set(self.data["banned"]),
-                         {"phrases", "patterns", "emoji_ranges"})
-        self.assertEqual(set(self.data["punctuation"]), {"patterns", "per_kind"})
+                         {"phrases", "person_subjects", "patterns",
+                          "emoji_ranges"})
+        self.assertEqual(set(self.data["punctuation"]),
+                         {"patterns", "abbreviations", "per_kind"})
 
     def test_version_and_spec(self):
         self.assertIs(type(self.data["version"]), int)
@@ -169,10 +195,17 @@ class SchemaTest(unittest.TestCase):
                     self.assertIsInstance(phrase, str)
                     self.assertEqual(phrase, phrase.lower())
                     self.assertEqual(phrase, " ".join(phrase.split()))
-                    self.assertNotIn("’", phrase)
+                    self.assertNotIn(chr(0x2019), phrase)
                     self.assertNotIn(phrase, seen,
                                      f"also in group {seen.get(phrase)}")
                     seen[phrase] = group
+
+    def test_person_subjects(self):
+        subjects = self.data["banned"]["person_subjects"]
+        self.assertTrue(subjects)
+        for word in subjects:
+            self.assertRegex(word, r"^[a-z]+$")
+        self.assertEqual(len(subjects), len(set(subjects)))
 
     def _check_patterns(self, patterns, fields):
         keys = []
@@ -182,10 +215,13 @@ class SchemaTest(unittest.TestCase):
                 self.assertRegex(entry["key"], KEY_NAME)
                 for token in NON_PORTABLE:
                     self.assertNotIn(token, entry["pattern"])
+                self.assertNotIn(OBJECT_REPLACEMENT, entry["pattern"])
                 flags = re.IGNORECASE if entry.get("ignore_case") else 0
                 re.compile(entry["pattern"], flags)
                 if "ignore_case" in fields:
                     self.assertIs(type(entry["ignore_case"]), bool)
+                if "reads" in fields:
+                    self.assertIn(entry["reads"], READS)
                 keys.append(entry["key"])
         self.assertEqual(len(keys), len(set(keys)))
         return keys
@@ -206,9 +242,17 @@ class SchemaTest(unittest.TestCase):
 
     def test_punctuation(self):
         keys = self._check_patterns(self.data["punctuation"]["patterns"],
-                                    {"key", "pattern"})
+                                    {"key", "pattern", "reads"})
         self.assertEqual(self.data["punctuation"]["per_kind"], PER_KIND)
         self.assertFalse(set(keys) & set(PER_KIND))
+        for abbreviation in self.data["punctuation"]["abbreviations"]:
+            self.assertTrue(abbreviation.endswith("."), abbreviation)
+
+    def test_quote_patterns_read_the_source(self):
+        reads = {p["key"]: p["reads"]
+                 for p in self.data["punctuation"]["patterns"]}
+        self.assertEqual(reads["straight-apostrophe"], "source")
+        self.assertEqual(reads["straight-double-quote"], "source")
 
     def test_punctuation_patterns_match_their_character(self):
         patterns = {p["key"]: re.compile(p["pattern"])
@@ -217,13 +261,13 @@ class SchemaTest(unittest.TestCase):
             "exclamation": "Saved!",
             "ascii-ellipsis": "Loading...",
             "straight-double-quote": 'Remove "Trips"',
-            "straight-apostrophe": "Can't save",
-            "en-dash": "Pages 1–5",
-            "spaced-em-dash": "Saved — for now",
+            "straight-apostrophe": "Delete '{name}'?",
+            "en-dash": "Pages 1" + chr(0x2013) + "5",
+            "spaced-em-dash": "Saved " + chr(0x2014) + " for now",
             "double-hyphen": "Saved -- for now",
             "double-space": "Profile  starred",
             "edge-whitespace": "Profile starred ",
-            "space-before-punctuation": "Analyzing …",
+            "space-before-punctuation": "Analyzing " + chr(0x2026),
             "trailing-colon": "Album:",
         }
         self.assertEqual(set(samples), set(patterns))
@@ -231,12 +275,15 @@ class SchemaTest(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertTrue(patterns[key].search(sample))
                 self.assertFalse(patterns[key].search("Profile starred"))
+                self.assertFalse(
+                    patterns[key].search("Album: " + OBJECT_REPLACEMENT))
 
     def test_tech_writing_lists_carried_over(self):
         prose_checks = load_prose_checks()
         phrases = self.data["banned"]["phrases"]
-        self.assertEqual(sorted(phrases["ai-vocabulary"]),
-                         sorted(prose_checks.AI_VOCABULARY))
+        self.assertEqual(
+            sorted(phrases["ai-vocabulary"]),
+            sorted(set(prose_checks.AI_VOCABULARY) - AI_VOCABULARY_EXCLUDED))
         third_person = set(phrases["anthropomorphic"])
         for stem in prose_checks.ANTHROPOMORPHIC_STEMS:
             with self.subTest(stem=stem):
@@ -253,9 +300,8 @@ class TablesMatchDataTest(unittest.TestCase):
         cls.data = json.loads(DATA_TEXT)
 
     def test_kinds_table(self):
-        rows = table(KINDS_HEADER)
         from_md = {}
-        for row in rows:
+        for row in table(KINDS_HEADER):
             name = code(row[0])
             self.assertNotIn(name, from_md, f"kind {name} listed twice")
             from_md[name] = {
@@ -279,6 +325,10 @@ class TablesMatchDataTest(unittest.TestCase):
         for row in table(PHRASES_HEADER):
             from_md[code(row[0])] = code_items(row[1])
         self.assertEqual(from_md, self.data["banned"]["phrases"])
+
+    def test_person_subjects_table(self):
+        from_md = [code(row[0]) for row in table(SUBJECTS_HEADER)]
+        self.assertEqual(from_md, self.data["banned"]["person_subjects"])
 
     def test_banned_pattern_table(self):
         from_md = []
@@ -310,11 +360,17 @@ class TablesMatchDataTest(unittest.TestCase):
         for row in table(PUNCTUATION_HEADER):
             key = code(row[0])
             if row[1] == "per kind":
+                self.assertEqual(row[2], "rendering", key)
                 per_kind.append(key)
             else:
-                patterns.append({"key": key, "pattern": code(row[1])})
+                patterns.append({"key": key, "pattern": code(row[1]),
+                                 "reads": row[2]})
         self.assertEqual(patterns, self.data["punctuation"]["patterns"])
         self.assertEqual(per_kind, self.data["punctuation"]["per_kind"])
+
+    def test_abbreviations_table(self):
+        from_md = [code(row[0]) for row in table(ABBREVIATIONS_HEADER)]
+        self.assertEqual(from_md, self.data["punctuation"]["abbreviations"])
 
     def test_component_kind_list_names_every_kind(self):
         section = MD_TEXT.split("### Write each component kind to its job", 1)[1]
@@ -325,6 +381,69 @@ class TablesMatchDataTest(unittest.TestCase):
                 lead = line[2:].split(":", 1)[0]
                 named.extend(code_items(lead))
         self.assertEqual(sorted(named), sorted(self.data["kinds"]))
+
+    def test_register_examples_use_known_kinds(self):
+        for row in table(EXAMPLES_HEADER):
+            self.assertIn(code(row[0]), self.data["kinds"])
+
+
+class ExampleOutputTest(unittest.TestCase):
+    """The failure lines copy.md shows agree with the JSON."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads(DATA_TEXT)
+        cls.lines = fenced_block_after(
+            MD_TEXT, "The detail for each category takes this shape:")
+
+    def test_lines_have_the_documented_form(self):
+        self.assertTrue(self.lines)
+        found = set()
+        for line in self.lines:
+            with self.subTest(line=line):
+                match = re.match(
+                    r"^UX-13 copy-scan/([a-z]+): ([A-Za-z0-9.]+): (.+)$", line)
+                self.assertTrue(match)
+                self.assertIn(match.group(1), CATEGORIES)
+                found.add(match.group(1))
+        self.assertEqual(found, CATEGORIES)
+
+    def test_ids_follow_the_kind_convention(self):
+        kinds = self.data["kinds"]
+        for line in self.lines:
+            category, message_id, detail = re.match(
+                r"^UX-13 copy-scan/([a-z]+): (\S+): (.+)$", line).groups()
+            segments = message_id.split(".")
+            with self.subTest(line=line):
+                if detail.startswith("no component kind"):
+                    self.assertTrue(len(segments) < 4
+                                    or segments[-1] not in kinds)
+                else:
+                    self.assertGreaterEqual(len(segments), 4)
+                    self.assertIn(segments[-1], kinds)
+
+    def test_details_name_real_data(self):
+        kinds = self.data["kinds"]
+        groups = self.data["banned"]["phrases"]
+        banned_keys = {p["key"] for p in self.data["banned"]["patterns"]}
+        punctuation_keys = ({p["key"] for p in self.data["punctuation"]["patterns"]}
+                            | set(self.data["punctuation"]["per_kind"]))
+        for line in self.lines:
+            with self.subTest(line=line):
+                limit = re.search(r"(\d+) characters, limit (\d+) for (\w+)", line)
+                if limit:
+                    length, value, kind = limit.groups()
+                    self.assertEqual(kinds[kind]["limit"], int(value))
+                    self.assertGreater(int(length), int(value))
+                phrase = re.search(r'banned: \S+: "([^"]+)" \(([a-z-]+)\)', line)
+                if phrase:
+                    self.assertIn(phrase.group(1), groups[phrase.group(2)])
+                pattern = re.search(r"pattern (\S+) matches", line)
+                if pattern:
+                    self.assertIn(pattern.group(1), banned_keys)
+                rule = re.search(r"punctuation: \S+: ([a-z-]+):", line)
+                if rule:
+                    self.assertIn(rule.group(1), punctuation_keys)
 
 
 if __name__ == "__main__":

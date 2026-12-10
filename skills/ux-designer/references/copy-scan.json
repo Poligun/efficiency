@@ -7,7 +7,7 @@
   },
   "kinds": {
     "button": {"limit": 20, "terminal_period": "never", "question_mark": false, "ellipsis": false},
-    "snackbar-action": {"limit": 12, "terminal_period": "never", "question_mark": false, "ellipsis": false},
+    "snackbarAction": {"limit": 12, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "tab": {"limit": 16, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "nav": {"limit": 12, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "chip": {"limit": 24, "terminal_period": "never", "question_mark": false, "ellipsis": false},
@@ -15,64 +15,75 @@
     "badge": {"limit": 4, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "tooltip": {"limit": 40, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "label": {"limit": 32, "terminal_period": "never", "question_mark": false, "ellipsis": false},
+    "placeholder": {"limit": 32, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "helper": {"limit": 60, "terminal_period": "multi", "question_mark": false, "ellipsis": false},
+    "link": {"limit": 40, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "status": {"limit": 32, "terminal_period": "never", "question_mark": false, "ellipsis": true},
     "heading": {"limit": 40, "terminal_period": "never", "question_mark": false, "ellipsis": false},
-    "dialog-title": {"limit": 30, "terminal_period": "never", "question_mark": true, "ellipsis": false},
-    "dialog-body": {"limit": 150, "terminal_period": "multi", "question_mark": true, "ellipsis": false},
+    "dialogTitle": {"limit": 30, "terminal_period": "never", "question_mark": true, "ellipsis": false},
+    "dialogBody": {"limit": 150, "terminal_period": "multi", "question_mark": true, "ellipsis": false},
     "snackbar": {"limit": 60, "terminal_period": "multi", "question_mark": false, "ellipsis": false},
     "error": {"limit": 100, "terminal_period": "multi", "question_mark": false, "ellipsis": false},
-    "empty-title": {"limit": 40, "terminal_period": "never", "question_mark": false, "ellipsis": false},
-    "empty-body": {"limit": 100, "terminal_period": "multi", "question_mark": false, "ellipsis": false},
-    "list-item": {"limit": 40, "terminal_period": "never", "question_mark": false, "ellipsis": false},
-    "list-supporting": {"limit": 80, "terminal_period": "multi", "question_mark": false, "ellipsis": false},
+    "emptyTitle": {"limit": 40, "terminal_period": "never", "question_mark": false, "ellipsis": false},
+    "emptyBody": {"limit": 100, "terminal_period": "multi", "question_mark": false, "ellipsis": false},
+    "listItem": {"limit": 40, "terminal_period": "never", "question_mark": false, "ellipsis": false},
+    "listSupporting": {"limit": 80, "terminal_period": "multi", "question_mark": false, "ellipsis": false},
     "body": {"limit": 160, "terminal_period": "multi", "question_mark": true, "ellipsis": false},
+    "fragment": {"limit": 20, "terminal_period": "never", "question_mark": false, "ellipsis": false},
     "a11y": {"limit": 60, "terminal_period": "never", "question_mark": false, "ellipsis": false}
   },
   "banned": {
     "phrases": {
       "assistant": [
-        "oops", "whoops", "uh oh", "uh-oh", "successfully", "please note", "please",
-        "note that", "feel free", "go ahead and", "don't worry", "no worries",
-        "hang tight", "sit tight", "it looks like", "it seems", "sorry",
-        "unfortunately", "something went wrong", "an error occurred",
-        "an unexpected error", "click here", "let's", "we", "we're", "we've",
-        "we'll", "our", "all set", "at this time", "in order to"
+        "oops", "whoops", "uh oh", "uh-oh", "hmm", "successfully", "please note",
+        "note that", "heads up", "heads-up", "pro tip", "go ahead and", "don't worry",
+        "no worries", "hang tight", "sit tight", "it looks like", "looks like you",
+        "it seems", "seems like", "sorry", "unfortunately", "something went wrong",
+        "an error occurred", "an error has occurred", "unexpected error", "click here",
+        "tap here", "tell us", "let's", "we", "we're", "we've", "we'll", "we'd", "us",
+        "our", "ours", "all set", "at this time", "in order to"
+      ],
+      "courtesy": [
+        "please", "thanks for your patience", "we'd love", "enjoy",
+        "ready when you are", "feel free"
       ],
       "condescension": [
-        "simply", "simple", "just", "easy", "easily", "quick", "quickly",
-        "obviously", "of course", "basically"
+        "simply", "just need to", "just click", "just tap", "just select",
+        "just enter", "just a moment", "easy", "easily", "quick and easy", "obviously",
+        "of course", "basically"
       ],
       "enthusiasm": [
         "great", "awesome", "amazing", "fantastic", "wonderful", "excellent",
         "perfect", "nice", "yay", "hooray", "woohoo", "congratulations", "congrats"
       ],
       "marketing": [
-        "seamless", "seamlessly", "effortless", "effortlessly", "powerful",
-        "magic", "magical", "unlock", "unleash", "empower", "elevate",
-        "supercharge", "streamline", "harness", "journey", "realm", "robust"
+        "seamless", "seamlessly", "effortless", "effortlessly", "powerful", "magic",
+        "magical", "unleash", "empower", "elevate", "supercharge", "streamline",
+        "harness", "journey", "realm", "robust"
       ],
       "ai-vocabulary": [
-        "delve", "delves", "delved", "delving", "tapestry", "tapestries",
-        "testament", "underscore", "underscores", "underscored", "underscoring",
-        "pivotal", "landscape", "landscapes", "intricate", "intricately",
-        "foster", "fosters", "fostered", "fostering", "boast", "boasts",
-        "boasted", "boasting", "meticulous", "meticulously", "crucial", "crucially"
+        "delve", "delves", "delved", "delving", "tapestry", "tapestries", "testament",
+        "underscore", "underscores", "underscored", "underscoring", "pivotal",
+        "intricate", "intricately", "foster", "fosters", "fostered", "fostering",
+        "boast", "boasts", "boasted", "boasting", "meticulous", "meticulously",
+        "crucial", "crucially"
       ],
       "anthropomorphic": [
-        "thinks", "believes", "remembers", "complains", "refuses", "wants",
-        "expects", "asks", "knows", "assumes", "decides", "says", "sees",
-        "speaks", "wishes", "hopes", "cares", "forgets", "realizes", "feels"
+        "thinks", "believes", "remembers", "complains", "refuses", "wants", "expects",
+        "asks", "knows", "assumes", "decides", "says", "sees", "speaks", "wishes",
+        "hopes", "cares", "forgets", "realizes", "feels"
       ],
       "implementation": [
         "api", "backend", "back end", "endpoint", "payload", "null", "undefined",
-        "nan", "exception", "stack trace", "json", "http", "https", "localhost",
-        "database", "config", "cache", "timeout", "status code", "error code",
-        "request failed", "invalid input"
+        "nan", "stack trace", "json", "http", "https", "localhost", "database",
+        "config", "status code", "error code", "request failed", "failed to fetch",
+        "internal server error", "invalid input"
       ]
     },
+    "person_subjects": ["who", "anyone", "everyone", "someone"],
     "patterns": [
       {"key": "status-code", "pattern": "\\b(?:HTTP|status|error|code)\\s*[:#]?\\s*[1-5][0-9]{2}\\b", "ignore_case": true},
+      {"key": "errno", "pattern": "\\bE[A-Z]{4,}\\b", "ignore_case": false},
       {"key": "camel-case", "pattern": "\\b[a-z]+[A-Z][A-Za-z0-9]*\\b", "ignore_case": false},
       {"key": "pascal-case", "pattern": "\\b[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*\\b", "ignore_case": false},
       {"key": "snake-case", "pattern": "\\b[A-Za-z0-9]+_[A-Za-z0-9_]+\\b", "ignore_case": false},
@@ -92,18 +103,19 @@
   },
   "punctuation": {
     "patterns": [
-      {"key": "exclamation", "pattern": "!"},
-      {"key": "ascii-ellipsis", "pattern": "\\.\\.\\."},
-      {"key": "straight-double-quote", "pattern": "\""},
-      {"key": "straight-apostrophe", "pattern": "'"},
-      {"key": "en-dash", "pattern": "\\u2013"},
-      {"key": "spaced-em-dash", "pattern": "\\s\\u2014|\\u2014\\s"},
-      {"key": "double-hyphen", "pattern": "--"},
-      {"key": "double-space", "pattern": " {2}"},
-      {"key": "edge-whitespace", "pattern": "^\\s|\\s$"},
-      {"key": "space-before-punctuation", "pattern": "\\s[.,;:?\\u2026]"},
-      {"key": "trailing-colon", "pattern": ":$"}
+      {"key": "exclamation", "pattern": "!", "reads": "rendering"},
+      {"key": "ascii-ellipsis", "pattern": "\\.\\.\\.", "reads": "rendering"},
+      {"key": "straight-double-quote", "pattern": "\"", "reads": "source"},
+      {"key": "straight-apostrophe", "pattern": "'", "reads": "source"},
+      {"key": "en-dash", "pattern": "\\u2013", "reads": "rendering"},
+      {"key": "spaced-em-dash", "pattern": "\\s\\u2014|\\u2014\\s", "reads": "rendering"},
+      {"key": "double-hyphen", "pattern": "--", "reads": "rendering"},
+      {"key": "double-space", "pattern": " {2}", "reads": "rendering"},
+      {"key": "edge-whitespace", "pattern": "^\\s|\\s$", "reads": "rendering"},
+      {"key": "space-before-punctuation", "pattern": "\\s[.,;:?\\u2026]", "reads": "rendering"},
+      {"key": "trailing-colon", "pattern": ":$", "reads": "rendering"}
     ],
+    "abbreviations": ["e.g.", "i.e.", "etc.", "vs."],
     "per_kind": ["terminal-period", "question-mark", "ellipsis"]
   }
 }

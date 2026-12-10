@@ -21,7 +21,9 @@ such as requirements, screen map, scope, design seam and design pass, are define
   captures, each with its mounted component, fixtures, the steps before the capture and
   the supported form factors.
 - **Golden**: the committed screenshot of one state at one form factor, colour scheme and
-  locale, on one platform.
+  locale, on one platform, stored at
+  `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png`, so every
+  combination of a state has the same file name.
 - **Placeholder**: a catalog message whose id the designer declares, following copy.md's
   `screen.part.name.kind` convention, and whose text the copy sub-session writes.
 - **Workbench comment**: a note the owner attaches to one element of one state at one

@@ -225,7 +225,9 @@ It edits no code and no document.
 Read these inputs for the surface the owner names:
 
 - the surface's state table
-- its goldens, for every platform, form factor, colour scheme and locale they cover
+- its goldens, for every platform, form factor, colour scheme and locale they cover,
+  laid out as `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png` under the
+  seam's goldens path
 - its inventory output and its known-findings file
 - the output of the seam's checks command, run over the surface
 - the screen map of its app, and the UX-principles layer
@@ -248,7 +250,8 @@ holds the guidelines and where the findings concentrate. Then give one row per f
 | Rule | State | Form factor | Element | Finding | Caught by | Proposed issue |
 |---|---|---|---|---|---|---|
 
-- State names the state, or the golden's file, where the finding shows.
+- State names the state where the finding shows, with the golden's path when one
+  shows it.
 - Caught by is the check's name, such as check `overlap`, or `review` when only this
   review found it. A defect that review caught and a program could measure is a
   candidate for a new check; say so.

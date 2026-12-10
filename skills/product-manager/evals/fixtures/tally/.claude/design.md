@@ -24,7 +24,7 @@ map format is defined in the product-manager skill's `references/screen-map.md`.
 - Design notes: `docs/design/` (one `<epic>-<slug>/` directory per epic, holding the
   design note, the sketches and the comment file)
 - State tables: `web/src/**/states.ts`
-- Goldens: `web/src/**/__screenshots__/<platform>/<form-factor>/`
+- Goldens: `web/src/**/__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/`
 - Message catalog: `web/lang/en.json`
 - Component layer: `web/src/ui/`
 

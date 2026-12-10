@@ -71,7 +71,8 @@ format is defined in the product-manager skill's `references/screen-map.md`.
 - Design notes: `docs/design/` (one `<epic>-<slug>/` directory per epic, holding the
   design note, the sketches and the comment file)
 - State tables: `<path or glob of each surface's state table>`
-- Goldens: `<path pattern of the committed screenshots>`
+- Goldens: `<path pattern of the committed screenshots, such as
+  src/**/__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png>`
 - Message catalog: `<path of the extracted catalog>`
 - Component layer: `<path of the components a screen may import>`
 - Sketches: `docs/design/<epic>-<slug>/*.excalidraw`
@@ -100,6 +101,19 @@ refinement.>
 
 None.
 ```
+
+## The golden layout
+
+A golden's path carries everything that tells one capture from another except the
+state, so every combination of a state has the same file name:
+
+```text
+__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png
+```
+
+The scheme is `light` or `dark`, and the locale is a locale tag such as `en` or
+`zh-CN`, or the name of the pseudo-locale. This layout departs from instaload's
+ADR 0046 as of 2026-12-10, whose text puts the scheme and the locale in the file name.
 
 ## The design directory
 

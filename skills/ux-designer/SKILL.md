@@ -275,6 +275,15 @@ Read these inputs for the surface the owner names:
 - the output of the seam's checks command, run over the surface
 - the screen map of its app, and the UX-principles layer
 
+Open every golden of the surface: each state at every form factor the state table
+supports, in every colour scheme, and in each locale that has goldens. A defect that
+shows at one form factor or in one scheme only, such as an overlap at the narrowest
+width or a contrast failure in dark, is invisible in the others. When the set is too
+large for one pass, write a reading plan before opening any golden, and keep to it. The
+plan opens every state at every form factor in at least one scheme, and every state in
+the other scheme at one form factor or more for the colour-dependent rules (UX-5 and
+M3-4); it names each golden it leaves out.
+
 When the surface has no state table or no goldens, review its source and the screen map
 for the judgment rules only, and name the measurable rules the review could not judge.
 
@@ -313,7 +322,9 @@ holds one rule ID; a defect that breaks two rules takes two rows.
   for something missing.
 
 List the known findings after the table, and close with a coverage line naming what was
-read and what was skipped.
+read and what was skipped. The line counts the goldens opened against the surface's
+total, names each golden left out, or the plan's rule that leaves it out, and never
+counts a golden that was not opened.
 
 ### 4. Propose the issues
 

@@ -57,7 +57,9 @@ element, caught_by and, optionally, finding.
 
 Matching:
   1. A finding on a correct extra is set aside as correct, unless another of its regions
-     is a defect's; then it is matched on its other regions.
+     is a defect's; then it is matched on its other regions like any finding. Such a
+     finding usually cites the extra's rule, not the defect's, so it lands in `needs
+     judgment`, where the grader decides whether it describes the defect or the extra.
   2. A finding matches the defects that share a region with it. It goes to one of them:
      the defect sharing the most regions, then the one whose rule it cites, then the one
      with the fewest regions. A finding tied on all three goes to each tied defect as

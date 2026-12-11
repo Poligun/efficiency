@@ -311,6 +311,11 @@ class RegionMatchingTests(unittest.TestCase):
         self.assertEqual([e["finding"] for e in result["correct_extras"]], [1])
         self.assertEqual(result["unmatched"], [])
 
+    def test_finding_on_an_extra_and_a_defect_region_with_the_extras_rule_needs_judgment(self):
+        result = run(report(row(rule="UX-10", region="`store-panel`, `basket-summary`", state="`orders`")))
+        self.assertEqual(outcome(result, "D2")["outcome"], "needs judgment")
+        self.assertEqual(result["correct_extras"], [])
+
     def test_finding_on_an_extra_and_a_defect_region_matches_on_the_other(self):
         result = run(report(row(rule="UX-10", region="`store-panel`, `payment-panel`", state="`checkout`")))
         self.assertEqual(outcome(result, "D4")["outcome"], "review")

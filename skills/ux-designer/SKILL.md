@@ -297,7 +297,7 @@ surface's structure still fits its regions, UX-12 and, on Material 3, M3-6.
 Read each check's findings, and look in the goldens for measurable defects a check
 missed, such as text drawn over a control. A region with a judgment finding still takes
 this pass; a UX-10 finding on a row does not end the inspection of that row's elements
-for UX-1 to UX-8, and a defect that breaks both takes two rows.
+for UX-1 to UX-8, and a defect that breaks both takes two table rows.
 
 A region that repeats the selected scope's identity, such as a second copy of the
 selected entity's row, or a header or a chip that names the selected scope beside the

@@ -127,8 +127,8 @@ departs from UX the user learned elsewhere. A sentence that restates what a cont
 or describes the screen the user is looking at, is cut, and the `omit` output exists for
 it.
 
-Instaload's companion page records a second defect: text repeated on every item. It showed
-"Finds the bodies in analyzed photos" on every running job. A description true of every
+A second recorded defect is text repeated on every item: one app printed the same
+sentence describing the job's purpose on every running job. A description true of every
 item in a list is stated once for the region or not at all, and check `repetition` (UX-3)
 fails a state that shows the same sentence-length text more than twice. House voice: D1,
 P6.

@@ -344,12 +344,12 @@ class ScreenMapTest(unittest.TestCase):
 
     def test_reference_example_line_parses(self):
         ref = cr.read(os.path.join(SKILL, "references", "screen-map.md"))
-        line = next(x for x in ref.splitlines() if x.startswith("pipeline-tab | "))
-        body = ("ext | - | none | - | The extension.\n"
-                "tab-panel | ext | profile | - | The selected profile's tabs.\n" + line + "\n")
-        smap, found = self.parse(body, ["profile", "every-profile", "machine"])
+        line = next(x for x in ref.splitlines() if x.startswith("timer-panel | "))
+        body = ("app | - | none | - | The app.\n"
+                "recipe-tabs | app | recipe | - | The selected recipe's tabs.\n" + line + "\n")
+        smap, found = self.parse(body, ["recipe", "cookbook", "device"])
         self.assertEqual(found, [])
-        self.assertEqual(smap.regions["pipeline-tab"].rules, ["UX-10"])
+        self.assertEqual(smap.regions["timer-panel"].rules, ["UX-10"])
 
     def test_root_must_be_first(self):
         _, found = self.parse("tab | app | none | - | A tab.\napp | - | none | - | The app.\n")

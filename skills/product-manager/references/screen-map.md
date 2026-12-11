@@ -149,10 +149,9 @@ Had the owner asked for the queue inside `album-view`, the new line would read `
 under an `album` parent, and the checker would report a UX-10 candidate and exit 3, a
 case for the product manager to raise with the owner: the queue reads no album.
 
-The scope vocabulary is each repository's own. For a browser extension whose seam
-declares `profile`, `every-profile` and `machine`, a recorded break reads like this
-example line:
+The scope vocabulary is each repository's own. For a recipe app whose seam declares
+`recipe`, `cookbook` and `device`, a recorded break reads like this example line:
 
 ```text
-pipeline-tab | tab-panel | machine | app/PipelineTab.tsx | The Pipeline tab with the scheduler's state and its controls. | UX-10
+timer-panel | recipe-tabs | device | app/TimerPanel.tsx | The kitchen timers running on this device. | UX-10
 ```

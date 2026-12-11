@@ -85,15 +85,15 @@ The paragraph after a defect's fields is ignored.
 - Finding: The selected store's name heads the payment panel a second time.
 """
 
-HEADER = "| Rule | Region | State | Form factor | Element | Finding | Caught by | Proposed issue |\n|---|---|---|---|---|---|---|---|\n"
+HEADER = "| Rule | Region | State | Form factor | Scheme | Element | Finding | Caught by | Proposed issue |\n|---|---|---|---|---|---|---|---|---|\n"
 
 
 def report(*rows: str) -> str:
     return "The orders page holds the guidelines except in its toolbar.\n\n" + HEADER + "\n".join(rows) + "\n\nCoverage: every state.\n"
 
 
-def row(rule="UX-2", region="`toolbar`", state="`orders`", ff="laptop", element="status chip", finding="The chip overlaps the sort menu.", caught="review") -> str:
-    return f"| {rule} | {region} | {state} | {ff} | {element} | {finding} | {caught} | bug |"
+def row(rule="UX-2", region="`toolbar`", state="`orders`", ff="laptop", element="status chip", finding="The chip overlaps the sort menu.", caught="review", scheme="light") -> str:
+    return f"| {rule} | {region} | {state} | {ff} | {scheme} | {element} | {finding} | {caught} | bug |"
 
 
 TMP = tempfile.TemporaryDirectory()
@@ -114,11 +114,11 @@ class Files:
         return path
 
 
-def run(report_text: str, key_text: str = KEY, checks_unavailable: bool = False, accept: dict | None = None) -> dict:
+def run(report_text: str, key_text: str = KEY, checks_unavailable: bool = False, accept=None, reject=None, settled=False) -> dict:
     files = Files()
     key = sr.load_key(files.write("key.md", key_text))
     findings = sr.load_findings(files.write("report.md", report_text))
-    return sr.score(key, findings, checks_unavailable, accept)
+    return sr.score(key, findings, checks_unavailable, accept, reject, settled)
 
 
 def outcome(result: dict, defect: str) -> dict:
@@ -242,7 +242,7 @@ class OutcomeTests(unittest.TestCase):
         self.assertIn("cites M3-2", d1["needs_judgment"][0]["why"])
 
     def test_accept_credits_a_judged_finding(self):
-        result = run(report(row(rule="M3-2")), accept={1: None})
+        result = run(report(row(rule="M3-2")), accept=[(1, None)])
         self.assertEqual(outcome(result, "D1")["outcome"], "review")
 
     def test_unknown_caught_by_needs_judgment(self):
@@ -298,8 +298,10 @@ class RegionMatchingTests(unittest.TestCase):
         self.assertEqual(outcome(result, "D2")["outcome"], "needs judgment")
         self.assertEqual(outcome(result, "D3")["outcome"], "needs judgment")
         self.assertIn("tied with D3", outcome(result, "D2")["needs_judgment"][0]["why"])
-        result = run(report(row(rule="UX-12", region="`order-row`")), key_text=key, accept={1: "D3"})
-        self.assertEqual((outcome(result, "D2")["outcome"], outcome(result, "D3")["outcome"]), ("needs judgment", "review"))
+        result = run(report(row(rule="UX-12", region="`order-row`")), key_text=key, accept=[(1, "D3")])
+        self.assertEqual((outcome(result, "D2")["outcome"], outcome(result, "D3")["outcome"]), ("missed", "review"))
+        self.assertEqual(outcome(result, "D2")["needs_judgment"], [])
+        self.assertEqual(outcome(result, "D3")["accepted"], [1])
 
     def test_findings_on_extras_are_set_aside(self):
         result = run(report(row(rule="UX-10", region="`store-panel`"), row(rule="UX-10", region="`orders-filter`")))
@@ -320,6 +322,100 @@ class RegionMatchingTests(unittest.TestCase):
         result = run(report(row(rule="UX-10", region="`store-panel`, `payment-panel`", state="`checkout`")))
         self.assertEqual(outcome(result, "D4")["outcome"], "review")
         self.assertEqual(result["correct_extras"], [])
+
+
+TIED_KEY = KEY.replace("- Regions: order-row, basket-summary", "- Regions: order-row").replace("- Rule: UX-3", "- Rule: UX-12")
+TIED = report(row(rule="UX-12", region="`order-row`"))
+
+
+class JudgmentTests(unittest.TestCase):
+    def test_accept_compares_defect_ids_case_insensitively(self):
+        result = run(TIED, key_text=TIED_KEY, accept=[(1, "d2")])
+        self.assertEqual((outcome(result, "D2")["outcome"], outcome(result, "D3")["outcome"]), ("review", "missed"))
+
+    def test_reject_one_tied_entry_leaves_the_other_open(self):
+        result = run(TIED, key_text=TIED_KEY, reject=[(1, "D2")])
+        self.assertEqual((outcome(result, "D2")["outcome"], outcome(result, "D3")["outcome"]), ("missed", "needs judgment"))
+        self.assertEqual(outcome(result, "D2")["rejected"], [1])
+        self.assertEqual(result["unmatched"], [])
+
+    def test_rejecting_every_entry_makes_the_finding_unmatched(self):
+        result = run(TIED, key_text=TIED_KEY, reject=[(1, "D2"), (1, "D3")])
+        self.assertTrue(all(r["outcome"] == "missed" for r in result["defects"]))
+        self.assertEqual([u["finding"] for u in result["unmatched"]], [1])
+
+    def test_settled_turns_open_entries_into_missed(self):
+        result = run(report(row(rule="M3-2"), row(rule="UX-3", region="`order-row`")), settled=True)
+        self.assertEqual(outcome(result, "D1")["outcome"], "missed")
+        self.assertEqual(outcome(result, "D3")["outcome"], "review")
+        self.assertEqual(result["summary"]["needs judgment"], 0)
+        self.assertEqual([u["finding"] for u in result["unmatched"]], [1])
+
+    def test_accept_then_settled_keeps_the_accepted_credit(self):
+        result = run(TIED, key_text=TIED_KEY, accept=[(1, "D3")], settled=True)
+        self.assertEqual((outcome(result, "D2")["outcome"], outcome(result, "D3")["outcome"]), ("missed", "review"))
+        self.assertEqual(result["unmatched"], [])
+
+    def test_decision_on_a_credited_finding_is_an_error(self):
+        with self.assertRaisesRegex(sr.InputError, "awaits no judgment"):
+            run(report(row()), accept=[(1, None)])
+
+    def test_decision_on_a_missing_finding_is_an_error(self):
+        with self.assertRaisesRegex(sr.InputError, "awaits no judgment"):
+            run(report(row(rule="M3-2")), reject=[(9, None)])
+
+    def test_decision_naming_another_defect_is_an_error(self):
+        with self.assertRaisesRegex(sr.InputError, "no judgment for that defect"):
+            run(report(row(rule="M3-2")), accept=[(1, "D4")])
+
+    def test_bare_index_with_two_open_entries_is_an_error(self):
+        with self.assertRaisesRegex(sr.InputError, "name one"):
+            run(TIED, key_text=TIED_KEY, accept=[(1, None)])
+
+
+class InputTests(unittest.TestCase):
+    def setUp(self):
+        self.files = Files()
+
+    def test_utf8_with_bom_reads(self):
+        path = os.path.join(self.files.dir, "bom.md")
+        with open(path, "w", encoding="utf-8-sig") as fh:
+            fh.write(KEY)
+        self.assertEqual(len(sr.load_key(path).defects), 4)
+
+    def test_utf16_file_is_an_input_error(self):
+        path = os.path.join(self.files.dir, "wide.md")
+        with open(path, "w", encoding="utf-16") as fh:
+            fh.write(KEY)
+        with self.assertRaisesRegex(sr.InputError, "not UTF-8"):
+            sr.load_key(path)
+
+    def test_json_findings_of_the_wrong_shape_are_an_error(self):
+        for bad in ({"findings": "none"}, [1, 2], {"rows": []}, "text"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(sr.InputError, "list of objects"):
+                    sr.load_findings(self.files.write("bad.json", json.dumps(bad)))
+
+    def test_json_bare_list_with_list_valued_region(self):
+        data = [{"rule": "UX-12", "region": ["order-row", "basket-summary"], "state": ["orders"], "form_factor": "all", "element": "names", "caught_by": "review"}]
+        f = sr.load_findings(self.files.write("f.json", json.dumps(data)))[0]
+        self.assertEqual(f.regions, {"order-row", "basket-summary"})
+        self.assertIn("orders", f.states)
+
+    def test_region_split_on_and_needs_spaces(self):
+        self.assertEqual(sr.region_ids("expand-and-collapse"), {"expand-and-collapse"})
+        self.assertEqual(sr.region_ids("order-row and basket-summary"), {"order-row", "basket-summary"})
+
+    def test_scheme_is_evidence(self):
+        result = run(report(row(rule="M3-2", scheme="dark")))
+        self.assertTrue(outcome(result, "D1")["needs_judgment"][0]["scheme"])
+        key = KEY.replace("- Schemes: light, dark\n- Finding: The status chip", "- Schemes: light\n- Finding: The status chip")
+        result = run(report(row(rule="M3-2", scheme="dark")), key_text=key)
+        self.assertFalse(outcome(result, "D1")["needs_judgment"][0]["scheme"])
+
+    def test_scheme_from_golden_path(self):
+        f = sr.make_finding(1, {"state": "`orders` (`laptop/orders-dark-en.png`)"})
+        self.assertEqual(f.schemes, {"dark"})
 
 
 class CommandTests(unittest.TestCase):
@@ -353,6 +449,12 @@ class CommandTests(unittest.TestCase):
         self.assertIn("| D1 | UX-2 | toolbar | review | #1 | - |", out.stdout)
         bad = self.cli(self.key, report_text, "--accept", "one")
         self.assertEqual(bad.returncode, 2)
+        settled = self.cli(self.key, report_text, "--settled")
+        self.assertIn("| D1 | UX-2 | toolbar | missed | - | - |", settled.stdout)
+        rejected = self.cli(self.key, report_text, "--reject", "1:d1")
+        self.assertIn("| D1 | UX-2 | toolbar | missed | - | - |", rejected.stdout)
+        unresolved = self.cli(self.key, report_text, "--reject", "2")
+        self.assertEqual(unresolved.returncode, 2)
 
     def test_missing_file_exits_2(self):
         out = self.cli(self.key, os.path.join(self.files.dir, "absent.md"))

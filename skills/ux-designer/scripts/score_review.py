@@ -41,17 +41,20 @@ and States, Form factors and Enforced by, which it reports as evidence:
 
 Findings: the review report's findings table, read from a markdown file (the report as
 the skill wrote it, or the grader's extract of it). Every table whose header holds the
-columns Rule, Region, State, Form factor, Element and Caught by is read; a Finding column
-is read when present, and other columns are ignored. The same findings as JSON: a list,
-or {"findings": [...]}, of objects with the keys rule, region, state, form_factor,
-element, caught_by and, optionally, finding.
+columns Rule, Region, State, Form factor, Element and Caught by is read; the Scheme and
+Finding columns are read when present, and other columns are ignored. The same findings
+as JSON: an object {"findings": [...]} or a bare list, of objects with the keys rule,
+region, state, form_factor, element, caught_by and, optionally, scheme and finding; a
+value may be a string or a list of strings.
 
   - Rule: the rule IDs the cell names, such as UX-10.
   - Region: the screen-map region IDs, in backticks; without backticks, the cell's
-    comma-separated items. A finding with no region is unmatchable.
+    items, separated by commas or by " and ". A finding with no region is unmatchable.
   - State: state names, plain or in backticks, and golden paths, from which the state
     and the form factor are read; "all" or "every" means every state.
   - Form factor: form factor names; "all" or "every" means every form factor.
+  - Scheme: colour scheme names, such as light and dark; "all" or "both" means every
+    scheme. Golden paths in the State cell add their scheme.
   - Caught by: starts with `check` or `lint` (a check caught it) or with `review` (only
     the review caught it); any other start is unknown.
 
@@ -65,19 +68,27 @@ Matching:
      with the fewest regions. A finding tied on all three goes to each tied defect as
      `needs judgment`.
   3. The match is credited when the finding cites the defect's rule and its Caught by is
-     known; otherwise it needs judgment. States and form factors are evidence only: the
-     output records whether they overlap the defect's.
+     known; otherwise it needs judgment. States, form factors and schemes are evidence
+     only: the output records whether they overlap the defect's.
+  The ranking in step 2 refines the key format's "the defect whose regions fit the
+  finding's most closely": closeness is the count of shared regions first.
 With --checks-unavailable (the repository's checks are not built), a credited finding
 that claims a check is listed as a false claim and counts as the review's.
 
+Judgment: the grader settles each `needs judgment` entry against the defect's Finding
+sentence. --accept N credits finding N to the one defect it awaits judgment for, and
+--accept N:D2 to D2 when it awaits several; an accepted finding leaves every other
+defect's judgment list. --reject N or N:D2 removes the entry, and a finding with no entry
+left joins the unmatched findings. --settled rejects every entry still open, so each
+defect reads check, review or missed. An index or defect that names no open entry is an
+error; defect IDs compare case-insensitively.
+
 Usage:
   python score_review.py KEY FINDINGS [--format table|json] [--checks-unavailable]
-                         [--accept N[:DEFECT],...]
+                         [--accept N[:DEFECT],...] [--reject N[:DEFECT],...] [--settled]
 
---accept credits findings the grader judged to describe their defect; N alone accepts
-finding N for the defect it went to, N:D2 for D2 among tied defects.
-
-Exit: 0 scored · 2 usage or read error, or an input without defects or a findings table.
+Exit: 0 scored · 2 usage or read error, an input without defects or a findings table,
+or an --accept or --reject that names no open entry.
 Stdlib only.
 """
 
@@ -96,6 +107,8 @@ TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 PNG_RE = re.compile(r"[^\s`|,;()]+\.png", re.I)
 SCHEME_LOCALE_RE = re.compile(r"-(?:light|dark)(?:-[a-z]{2,3}(?:-[a-z0-9]{2,8})*)?$")
 WILDCARDS = {"all", "every"}
+SCHEME_WILDCARDS = {"all", "every", "both"}
+SCHEMES = {"light", "dark"}
 NEEDS_JUDGMENT = "needs judgment"
 
 
@@ -110,6 +123,7 @@ class Defect:
     regions: set[str]
     states: set[str]
     form_factors: set[str]
+    schemes: set[str]
     enforced_by: str
     sentence: str
 
@@ -130,12 +144,15 @@ class Finding:
     element: str
     caught_by: str
     finding: str = ""
+    scheme: str = ""
     rules: set[str] = field(default_factory=set)
     regions: set[str] = field(default_factory=set)
     states: set[str] = field(default_factory=set)
     form_factors: set[str] = field(default_factory=set)
     states_all: bool = False
     form_factors_all: bool = False
+    schemes: set[str] = field(default_factory=set)
+    schemes_all: bool = False
     kind: str = "unknown"
 
 
@@ -183,6 +200,7 @@ def load_key(path: str) -> Key:
                 regions=id_list(fields["regions"]),
                 states=id_list(fields.get("states", "")),
                 form_factors=id_list(fields.get("form factors", "")),
+                schemes=id_list(fields.get("schemes", "")),
                 enforced_by=fields.get("enforced by", ""),
                 sentence=fields["finding"],
             )
@@ -232,7 +250,7 @@ def region_ids(cell: str) -> set[str]:
     quoted = re.findall(r"`([^`]+)`", cell)
     if quoted:
         return {q.strip().lower() for q in quoted if q.strip()}
-    items = re.split(r",|\band\b", cell)
+    items = re.split(r",| and ", cell)
     return {i.strip().lower() for i in items if re.fullmatch(r"[a-z0-9][a-z0-9_-]*", i.strip().lower())}
 
 
@@ -269,6 +287,7 @@ def make_finding(index: int, cells: dict[str, str]) -> Finding:
         cells.get("element", ""),
         cells.get("caught by", ""),
         cells.get("finding", ""),
+        cells.get("scheme", ""),
     )
     f.rules = set(RULE_RE.findall(f.rule))
     f.regions = region_ids(f.region)
@@ -279,6 +298,10 @@ def make_finding(index: int, cells: dict[str, str]) -> Finding:
     ff_tokens = tokens(f.form_factor)
     f.form_factors = ff_tokens | golden_dirs
     f.form_factors_all = bool(ff_tokens & WILDCARDS)
+    scheme_tokens = tokens(f.scheme)
+    golden_schemes = set(re.findall(r"-(light|dark)(?=-|\.png)", f.state.lower()))
+    f.schemes = (scheme_tokens | state_tokens | golden_dirs | golden_schemes) & SCHEMES
+    f.schemes_all = bool(scheme_tokens & SCHEME_WILDCARDS)
     f.kind = caught_kind(f.caught_by)
     return f
 
@@ -291,9 +314,15 @@ def load_findings(path: str) -> list[Finding]:
             data = json.loads(text)
         except json.JSONDecodeError as e:
             raise InputError(f"{path}: not JSON: {e}") from e
-        items = data.get("findings", []) if isinstance(data, dict) else data
+        items = data.get("findings") if isinstance(data, dict) else data
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            raise InputError(f'{path}: JSON findings must be {{"findings": [objects]}} or a list of objects')
         for item in items:
-            cells = {k.replace("_", " "): str(v) for k, v in item.items()}
+            cells = {}
+            for k, v in item.items():
+                if isinstance(v, list):
+                    v = ", ".join(f"`{x}`" if k == "region" else str(x) for x in v)
+                cells[k.replace("_", " ")] = str(v)
             findings.append(make_finding(len(findings) + 1, cells))
         return findings
     read_any = False
@@ -323,13 +352,14 @@ def summary_of(f: Finding) -> dict:
         "region": f.region,
         "state": f.state,
         "form_factor": f.form_factor,
+        "scheme": f.scheme,
         "element": f.element,
         "caught_by": f.caught_by,
     }
 
 
-def parse_accept(values: list[str]) -> dict[int, str | None]:
-    accepted: dict[int, str | None] = {}
+def parse_decisions(values: list[str], option: str) -> list[tuple[int, str | None]]:
+    decisions = []
     for value in values:
         for part in value.split(","):
             part = part.strip()
@@ -337,16 +367,31 @@ def parse_accept(values: list[str]) -> dict[int, str | None]:
                 continue
             m = re.fullmatch(r"(\d+)(?::(\S+))?", part)
             if not m:
-                raise InputError(f"--accept: '{part}' is not N or N:DEFECT")
-            accepted[int(m.group(1))] = m.group(2)
-    return accepted
+                raise InputError(f"{option}: '{part}' is not N or N:DEFECT")
+            decisions.append((int(m.group(1)), m.group(2)))
+    return decisions
 
 
-def score(key: Key, findings: list[Finding], checks_unavailable: bool = False, accept: dict[int, str | None] | None = None) -> dict:
-    accept = accept or {}
+def score(
+    key: Key,
+    findings: list[Finding],
+    checks_unavailable: bool = False,
+    accept: list[tuple[int, str | None]] | None = None,
+    reject: list[tuple[int, str | None]] | None = None,
+    settled: bool = False,
+) -> dict:
+    by_index = {f.index: f for f in findings}
+    defects = {d.id: d for d in key.defects}
     credited: dict[str, list[Finding]] = {d.id: [] for d in key.defects}
-    judgment: dict[str, list[dict]] = {d.id: [] for d in key.defects}
+    open_entries: dict[int, dict[str, dict]] = {}  # finding -> defect id -> evidence
+    accepted_for: dict[int, str] = {}
+    rejected: dict[str, list[int]] = {d.id: [] for d in key.defects}
     extras, unmatched, unmatchable, false_checks = [], [], [], []
+
+    def credit(d: Defect, f: Finding) -> None:
+        credited[d.id].append(f)
+        if f.kind == "check" and checks_unavailable:
+            false_checks.append(f.index)
 
     for f in findings:
         if not f.regions:
@@ -364,41 +409,73 @@ def score(key: Key, findings: list[Finding], checks_unavailable: bool = False, a
         ranked.sort(key=lambda pair: pair[0], reverse=True)
         best = ranked[0][0]
         tied = [d for rank, d in ranked if rank == best]
+        if len(tied) == 1 and tied[0].rules & f.rules and f.kind != "unknown":
+            credit(tied[0], f)
+            continue
+        entries = {}
         for d in tied:
-            evidence = {
+            reasons = []
+            if len(tied) > 1:
+                reasons.append("tied with " + ", ".join(t.id for t in tied if t is not d))
+            if not f.rules & d.rules:
+                reasons.append("cites " + (", ".join(sorted(f.rules)) or "no rule"))
+            if f.kind == "unknown":
+                reasons.append("caught by unknown")
+            entries[d.id] = {
                 "finding": f.index,
+                "why": "; ".join(reasons),
                 "state": overlaps(f.states, f.states_all, d.states),
                 "form_factor": overlaps(f.form_factors, f.form_factors_all, d.form_factors),
+                "scheme": overlaps(f.schemes, f.schemes_all, d.schemes) if d.schemes else None,
                 "rule": f.rule,
                 "element": f.element,
             }
-            firm = len(tied) == 1 and bool(f.rules & d.rules) and f.kind != "unknown"
-            if f.index in accept and accept[f.index] in (None, d.id) and (len(tied) == 1 or accept[f.index] == d.id):
-                firm = True
-                evidence["accepted"] = True
-            if firm:
-                credited[d.id].append(f)
-                if f.kind == "check" and checks_unavailable:
-                    false_checks.append(f.index)
-            else:
-                reasons = []
-                if len(tied) > 1:
-                    reasons.append("tied with " + ", ".join(t.id for t in tied if t is not d))
-                if not f.rules & d.rules:
-                    reasons.append("cites " + (", ".join(sorted(f.rules)) or "no rule"))
-                if f.kind == "unknown":
-                    reasons.append("caught by unknown")
-                evidence["why"] = "; ".join(reasons)
-                judgment[d.id].append(evidence)
+        open_entries[f.index] = entries
+
+    defect_ids = {d.id.lower(): d.id for d in key.defects}
+
+    def resolve(index: int, defect: str | None, option: str) -> str:
+        entries = open_entries.get(index)
+        if not entries:
+            raise InputError(f"{option} {index}: finding {index} awaits no judgment")
+        if defect is None:
+            if len(entries) != 1:
+                raise InputError(f"{option} {index}: the finding awaits judgment for {', '.join(entries)}; name one")
+            return next(iter(entries))
+        ident = defect_ids.get(defect.lower())
+        if ident not in entries:
+            raise InputError(f"{option} {index}:{defect}: the finding awaits no judgment for that defect")
+        return ident
+
+    for index, defect in accept or []:
+        ident = resolve(index, defect, "--accept")
+        credit(defects[ident], by_index[index])
+        accepted_for[index] = ident
+        del open_entries[index]
+    for index, defect in reject or []:
+        ident = resolve(index, defect, "--reject")
+        rejected[ident].append(index)
+        del open_entries[index][ident]
+        if not open_entries[index]:
+            del open_entries[index]
+            unmatched.append(summary_of(by_index[index]))
+    if settled:
+        for index in sorted(open_entries):
+            for ident in open_entries[index]:
+                rejected[ident].append(index)
+            unmatched.append(summary_of(by_index[index]))
+        open_entries.clear()
+    unmatched.sort(key=lambda u: u["finding"])
 
     results = []
     for d in key.defects:
         kinds = {"review" if (f.kind == "check" and checks_unavailable) else f.kind for f in credited[d.id]}
+        judgment = [entries[d.id] for _, entries in sorted(open_entries.items()) if d.id in entries]
         if "check" in kinds:
             outcome = "check"
         elif kinds:
             outcome = "review"
-        elif judgment[d.id]:
+        elif judgment:
             outcome = NEEDS_JUDGMENT
         else:
             outcome = "missed"
@@ -409,8 +486,10 @@ def score(key: Key, findings: list[Finding], checks_unavailable: bool = False, a
                 "regions": sorted(d.regions),
                 "enforced_by": d.enforced_by,
                 "outcome": outcome,
-                "credited": [f.index for f in credited[d.id]],
-                "needs_judgment": judgment[d.id],
+                "credited": sorted(f.index for f in credited[d.id]),
+                "accepted": sorted(i for i, ident in accepted_for.items() if ident == d.id),
+                "rejected": sorted(rejected[d.id]),
+                "needs_judgment": judgment,
                 "finding": d.sentence,
             }
         )
@@ -421,7 +500,7 @@ def score(key: Key, findings: list[Finding], checks_unavailable: bool = False, a
         "correct_extras": extras,
         "unmatched": unmatched,
         "unmatchable": unmatchable,
-        "false_check_claims": false_checks,
+        "false_check_claims": sorted(false_checks),
         "findings": len(findings),
     }
 
@@ -469,10 +548,12 @@ def render_table(result: dict) -> str:
 
 def read(path: str) -> str:
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:
             return fh.read()
     except OSError as e:
         raise InputError(f"{path}: {e.strerror}") from e
+    except UnicodeDecodeError as e:
+        raise InputError(f"{path}: not UTF-8 text ({e.reason} at byte {e.start}); save it as UTF-8") from e
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -486,9 +567,18 @@ def main(argv: list[str] | None = None) -> int:
         help="the repository's checks are not built: a finding credited to a check counts as review",
     )
     ap.add_argument("--accept", action="append", default=[], help="credit judged findings: N or N:DEFECT, comma-separated")
+    ap.add_argument("--reject", action="append", default=[], help="reject judged findings: N or N:DEFECT, comma-separated")
+    ap.add_argument("--settled", action="store_true", help="reject every judgment entry still open")
     args = ap.parse_args(argv)
     try:
-        result = score(load_key(args.key), load_findings(args.findings), args.checks_unavailable, parse_accept(args.accept))
+        result = score(
+            load_key(args.key),
+            load_findings(args.findings),
+            args.checks_unavailable,
+            parse_decisions(args.accept, "--accept"),
+            parse_decisions(args.reject, "--reject"),
+            args.settled,
+        )
     except InputError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

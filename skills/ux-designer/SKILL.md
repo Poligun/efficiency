@@ -280,7 +280,7 @@ supports, in every colour scheme, and in each locale that has goldens. A defect 
 shows at one form factor or in one scheme only, such as an overlap at the narrowest
 width or a contrast failure in dark, is invisible in the others. When the set is too
 large for one pass, write a reading plan before opening any golden, and keep to it. The
-plan opens every state at every form factor in at least one scheme, and every state in
+review opens every state at every form factor in at least one scheme, and every state in
 the other scheme at one form factor or more for the colour-dependent rules (UX-5 and
 M3-4); it names each golden it leaves out.
 
@@ -301,11 +301,11 @@ design note justifies by rule ID is reported as known, with the note's path.
 Report in chat, in the house voice. Open with a verdict paragraph: whether the surface
 holds the guidelines and where the findings concentrate. Then give one row per finding:
 
-| Rule | Region | State | Form factor | Element | Finding | Caught by | Proposed issue |
-|---|---|---|---|---|---|---|---|
+| Rule | Region | State | Form factor | Scheme | Element | Finding | Caught by | Proposed issue |
+|---|---|---|---|---|---|---|---|---|
 
-Keep the columns and their names as shown, because a grader reads the table. Each row
-holds one rule ID; a defect that breaks two rules takes two rows.
+Keep the columns and their names as shown, because tools and reviewers read the table.
+Each row holds one rule ID; a defect that breaks two rules takes two rows.
 
 - Region names the screen-map region IDs of the element, in backticks, such as
   `order-row`. Name the narrowest region that holds the element; a finding on the
@@ -313,6 +313,7 @@ holds one rule ID; a defect that breaks two rules takes two rows.
 - State names each state where the finding shows by its state-table name in backticks,
   with the golden's path when one shows it.
 - Form factor names each form factor where it shows, or `all`.
+- Scheme names each colour scheme where it shows, or `all`.
 - Caught by starts with the check's name, such as check `overlap`, or with `review` when
   only this review found it. When the seam's checks are not yet available, every row
   reads `review`, and a defect that a check would measure adds the check's name, such as
@@ -320,6 +321,11 @@ holds one rule ID; a defect that breaks two rules takes two rows.
   measure is a candidate for a new check; say so.
 - Proposed issue is a bug for a defect in what exists, or an idea for a restructure or
   for something missing.
+
+A finding seen only in the source names in State the states whose goldens render its
+region, followed by `(source)`, and gives the source path in Element. When no state
+renders the region, State reads `no state`, and the row proposes the state-table row that
+would show it.
 
 List the known findings after the table, and close with a coverage line naming what was
 read and what was skipped. The line counts the goldens opened against the surface's

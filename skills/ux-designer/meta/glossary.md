@@ -35,8 +35,9 @@ such as requirements, screen map, scope, design seam and design pass, are define
   [references/design-seam.md](../../product-manager/references/design-seam.md).
 - **Known-findings file**: a surface's committed list of check findings that the owner
   has waived, such as a UX-4 excess, each row with its rule ID, state, form factor,
-  locale, waived value, design-note link and approval date. A check accepts a waived
-  finding up to the waived value; review mode reports it as known, not new.
+  locale, element name for a check that reports elements, waived value, design-note link
+  and approval date. A check accepts a waived finding up to the waived value; review mode
+  reports it as known, not new.
 - **Review mode**: the skill's second mode, which reads a shipped surface's state table,
   goldens, inventory, check results and known findings, reports each finding by rule ID
   with what caught it, and proposes `type/bug` issues for defects and `type/idea` issues

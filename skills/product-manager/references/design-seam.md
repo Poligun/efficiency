@@ -12,14 +12,23 @@ skill needs is missing, or when the owner asks for one.
 To create the file, copy the template below to `.claude/design.md` and replace every
 angle-bracket placeholder. Take each value from the repository where it exists, and ask
 the owner only for decisions: the scope vocabulary, the UX-principles document, and the
-copy model. A tool the repository does not have yet keeps its line with the value
+copy model. A tool the repository does not have yet keeps its field with the value
 `not yet available`, plus the issue that will add it, so a skill can tell a missing tool
-from a forgotten line. Commit the file in its own change before the first design pass.
+from a forgotten field. Commit the file in its own change before the first design pass.
 
-## Parsed lines
+## Parsed fields
 
-`scripts/check_requirements.py` reads two lines of this file, and both keep this exact
-form:
+A field is a top-level list item of this file, `- <Name>: <value>`, outside fenced code
+blocks. Both design checkers read the fields through this skill's
+`scripts/design_seam.py`, which the `ux-designer` skill's checker imports from the
+product-manager skill installed beside it, so the two read every field by one rule. A
+field's value runs over the indented lines that follow it and ends at a blank line, an
+unindented line or an indented list item, bulleted or ordered. A field may therefore
+wrap, and a nested list item never extends it; the nested item and its own continuation
+lines belong to no field. When a name appears twice, the first field counts, and a
+checker that reads that field warns about the repeat.
+
+`scripts/check_requirements.py` reads two fields of this file, and both keep this form:
 
 - `- Scopes:` followed by backticked scope names, listed from the narrowest to the widest.
   A name is lowercase words joined by hyphens. The scope `none`, for a region that shows
@@ -30,21 +39,23 @@ form:
   a map.
 
 The `ux-designer` skill's `scripts/check_design_note.py` reads the `- Scopes:` and
-`- Screen maps:` lines in the same form, and four more:
+`- Screen maps:` fields in the same form, and four more:
 
 - `- Form factors:` followed by backticked form-factor names, such as `laptop` or
-  `popup`: the form factors any of the repository's state tables may name. The line is
+  `popup`: the form factors any of the repository's state tables may name. The field is
   optional; without it, the checker takes the five form factors of the `ux-designer`
-  skill's generic guideline file.
+  skill's generic guideline file. A field that holds no backticked kebab-case name gets
+  a warning, and the checker takes the same five.
 - `- Design system:` read for the words `Material 3` only. When they appear, a design
   note's rule self-check also covers M3-6.
 - `- Checks:`, `- Screenshot suite:` and `- Copy scan:`, read for the words
-  `not yet available` only. When a line holds them, every rule that tool enforces needs
+  `not yet available` only. When a field holds them, every rule that tool enforces needs
   a row in the design note's rule self-check whose result contains `not run`.
 
-The checker reads each item together with its indented continuation lines, so a
-wrapped `not yet available` still counts. On the `- Form factors:` line it takes only the
-backticked kebab-case names and ignores any other backticked text, such as a path.
+A wrapped `not yet available` therefore still counts, while a nested item such as
+`  - lint: not yet available` under `- Checks:` does not mark the Checks command
+unavailable. In the `- Form factors:` field the checker takes only the backticked
+kebab-case names and ignores any other backticked text, such as a path.
 
 Every other line is read by the skills as prose, so its wording may vary.
 

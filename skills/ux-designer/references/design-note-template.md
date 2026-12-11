@@ -69,6 +69,7 @@ so a cell must not contain one.
     the generic guideline file's five form factors when the seam has no such line. From
     that line, with its indented continuation lines, the checker takes only the
     backticked kebab-case names and ignores any other backticked text, such as a path.
+    A line that yields no name gets a warning, and the five form factors apply.
   - Fixture: not empty.
 - **Components table.** Under `## Components`, a table with the header
   `| Component | Use | Status |`, whose Status is `exists` or begins with `missing`.

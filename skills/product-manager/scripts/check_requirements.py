@@ -4,7 +4,8 @@
 The product-manager skill runs this as its self-check before the handoff. The formats are
 defined in references/requirements-template.md, references/screen-map.md and
 references/design-seam.md; this script is their executable form, so a change to any of
-them changes this file too.
+them changes this file too. The seam is read through design_seam.py beside this file,
+which the ux-designer skill's check_design_note.py shares.
 
 Checks on a requirements file:
   - the title, the status line and the opening paragraph
@@ -46,6 +47,8 @@ import re
 import sys
 from dataclasses import dataclass, field
 
+import design_seam
+
 SECTIONS = [
     "Problem",
     "User stories",
@@ -82,8 +85,7 @@ SCOPE_NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 REGION_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # The structural judgment rules a map can show; measurable rules stay with the checks.
 MAP_RULES = ("UX-10", "UX-12")
-SEAM_SCOPES_RE = re.compile(r"^- Scopes:(.*)$")
-SEAM_MAPS_RE = re.compile(r"^- Screen maps:(.*)$")
+SEAM_FIELDS = ("Scopes", "Screen maps")  # the seam fields this checker reads
 
 
 @dataclass
@@ -184,35 +186,37 @@ class Seam:
 
 
 def parse_seam(text: str, path: str) -> tuple[Seam, list[Finding]]:
+    """Read the Scopes and Screen maps fields through design_seam, so a wrapped field is
+    read whole."""
     seam = Seam(path)
     findings: list[Finding] = []
-    outside, _ = scan_fences(text)
-    scopes_line = maps_line = None
-    for number, line in outside:
-        m = SEAM_SCOPES_RE.match(line)
-        if m and scopes_line is None:
-            scopes_line = number
-            for name in re.findall(r"`([^`]+)`", m.group(1)):
-                if name == NO_SCOPE:
-                    findings.append(Finding("error", path, number,
-                                            "'none' is always allowed; do not list it"))
-                elif not SCOPE_NAME_RE.match(name):
-                    findings.append(Finding("error", path, number,
-                                            f"scope '{name}' must be lowercase words "
-                                            "joined by hyphens"))
-                elif name in seam.scopes:
-                    findings.append(Finding("error", path, number,
-                                            f"scope '{name}' is listed twice"))
-                else:
-                    seam.scopes.append(name)
-        m = SEAM_MAPS_RE.match(line)
-        if m and maps_line is None:
-            maps_line = number
-            paths = re.findall(r"`([^`]+)`", m.group(1))
-            if paths:
-                here = os.path.dirname(os.path.abspath(path))
-                root = os.path.dirname(here) if os.path.basename(here) == ".claude" else here
-                seam.maps_dir = os.path.join(root, paths[0])
+    seam_fields, repeats = design_seam.fields(text)
+    for repeat in repeats:
+        if repeat.name in SEAM_FIELDS:
+            findings.append(Finding("warning", path, repeat.line,
+                                    design_seam.repeat_message(seam_fields[repeat.name])))
+    scopes = seam_fields.get("Scopes")
+    scopes_line = scopes.line if scopes else None
+    if scopes:
+        for name in design_seam.backticked(scopes.value):
+            if name == NO_SCOPE:
+                findings.append(Finding("error", path, scopes.line,
+                                        "'none' is always allowed; do not list it"))
+            elif not SCOPE_NAME_RE.match(name):
+                findings.append(Finding("error", path, scopes.line,
+                                        f"scope '{name}' must be lowercase words "
+                                        "joined by hyphens"))
+            elif name in seam.scopes:
+                findings.append(Finding("error", path, scopes.line,
+                                        f"scope '{name}' is listed twice"))
+            else:
+                seam.scopes.append(name)
+    maps = seam_fields.get("Screen maps")
+    maps_line = maps.line if maps else None
+    if maps:
+        paths = design_seam.backticked(maps.value)
+        if paths:
+            seam.maps_dir = os.path.join(design_seam.repository_root(path), paths[0])
     if scopes_line is None or not seam.scopes:
         findings.append(Finding("error", path, scopes_line or 1,
                                 "the seam needs a '- Scopes: `<narrowest>`, ...' line"))

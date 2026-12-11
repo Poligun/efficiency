@@ -479,6 +479,63 @@ class ScreenMapTests(unittest.TestCase):
         self.assertEqual(outcome(result, "D2")["outcome"], "missed")
 
 
+def run_judged(report_text: str, key_text: str = None, accept=None, reject=None, settled=False) -> dict:
+    files = Files()
+    key = sr.load_key(files.write("key.md", key_text or MAP_KEY))
+    findings = sr.load_findings(files.write("report.md", report_text))
+    return sr.score(key, findings, accept=accept, reject=reject, settled=settled, parents=sr.load_screen_maps([map_dir()]))
+
+
+# D2 names basket-summary only, so a finding on order-row matches D3 exactly and D5 through order-list.
+SINGLE_KEY = MAP_KEY.replace("- Regions: order-row, basket-summary", "- Regions: basket-summary")
+ON_ROW = report(row(rule="UX-10", region="`order-row`", element="the selected order's second copy"))
+
+
+class FallThroughTests(unittest.TestCase):
+    def test_a_rejected_exact_match_falls_to_the_ancestor_match_and_is_credited(self):
+        before = run_judged(ON_ROW, SINGLE_KEY)
+        self.assertEqual(outcome(before, "D3")["outcome"], "needs judgment")
+        self.assertEqual(outcome(before, "D5")["outcome"], "missed")
+        after = run_judged(ON_ROW, SINGLE_KEY, reject=[(1, "D3")])
+        self.assertEqual(outcome(after, "D3")["outcome"], "missed")
+        self.assertEqual(outcome(after, "D3")["rejected"], [1])
+        self.assertEqual(outcome(after, "D5")["outcome"], "review")
+        self.assertEqual(outcome(after, "D5")["credited"], [1])
+        self.assertEqual(after["unmatched"], [])
+
+    def test_a_chain_of_two_rejections(self):
+        first = run_judged(ON_ROW, reject=[(1, "D3")])
+        entry = outcome(first, "D2")["needs_judgment"][0]
+        self.assertIn("after rejection for D3", entry["why"])
+        self.assertEqual(outcome(first, "D5")["outcome"], "missed")
+        second = run_judged(ON_ROW, reject=[(1, "D3"), (1, "D2")])
+        self.assertEqual(outcome(second, "D5")["outcome"], "review")
+        self.assertEqual((outcome(second, "D2")["rejected"], outcome(second, "D3")["rejected"]), ([1], [1]))
+
+    def test_settled_reaches_the_same_fixed_point(self):
+        chained = run_judged(ON_ROW, reject=[(1, "D3"), (1, "D2")])
+        settled = run_judged(ON_ROW, settled=True)
+        self.assertEqual(settled["summary"], chained["summary"])
+        self.assertEqual(outcome(settled, "D5")["credited"], [1])
+        self.assertEqual(settled["unmatched"], [])
+
+    def test_a_finding_with_no_match_left_becomes_unmatched(self):
+        result = run_judged(report(row(rule="UX-9", region="`order-filter`")), settled=True)
+        self.assertEqual(outcome(result, "D5")["outcome"], "missed")
+        self.assertEqual([u["finding"] for u in result["unmatched"]], [1])
+
+    def test_an_accept_applies_to_the_entry_a_rejection_opens(self):
+        result = run_judged(ON_ROW, accept=[(1, "D2")], reject=[(1, "D3")])
+        self.assertEqual(outcome(result, "D2")["accepted"], [1])
+        self.assertEqual(outcome(result, "D5")["outcome"], "missed")
+
+    def test_a_defect_the_finding_has_not_reached_cannot_be_rejected(self):
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, reject=[(1, "D5")])
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, accept=[(1, "D5")])
+
+
 TIED_KEY = KEY.replace("- Regions: order-row, basket-summary", "- Regions: order-row").replace("- Rule: UX-3", "- Rule: UX-12")
 TIED = report(row(rule="UX-12", region="`order-row`"))
 

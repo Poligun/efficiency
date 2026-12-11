@@ -284,7 +284,7 @@ Apply the judgment rules to every state: UX-9, UX-10, UX-11's question of whethe
 surface's structure still fits its regions, UX-12 and, on Material 3, M3-6. Read each
 check's findings, and look in the goldens for measurable defects a check missed, such as
 text drawn over a control. A finding the known-findings file waives is known, not new,
-up to the waived value; a count above the waived value is a new finding. A departure a
+up to the waived value; a value above the waived value is a new finding. A departure a
 design note justifies by rule ID is reported as known, with the note's path.
 
 ### 3. Report

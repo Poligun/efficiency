@@ -38,16 +38,45 @@ guideline files agree with the rule table of ADR 0046 and that every rule carrie
 misses.
 
 A check that reports an element names it the same way under every rule, so the name stays
-stable from run to run and a known-findings row (UX-4) keeps matching its finding. The name
-joins the element's tag, its id unless the id is generated, its first class that is not
-generated, and its text cut at 40 characters. A generated id or class is one that a framework
-or a styling library derives from the tree or the styles, such as an id from React's `useId`
-or a hashed class from a CSS-in-JS library, so it changes when the code around it changes. An
-element inside a shadow tree takes as a prefix the chain of its shadow hosts, from the
-outermost host inward, each named by its tag, id and class. Findings are keyed by this name,
-so repeats of one element in a state, such as a row repeated at the head of its list, merge
-into one finding that carries the largest measured value among them. Each check's rule
-defines its measured value.
+stable from run to run and a known-findings row keeps matching its finding. The name has the
+form `tag#id.class "text"`, and a part with nothing to show is left out:
+
+- `tag` is the element's local name, `#id` is its id unless the id is generated, and
+  `.class` is its first class that is not generated.
+- An id or class is generated when a framework or a styling library derives it from the tree
+  or the styles, so it changes when the code around it changes. An app's checks use these
+  defaults: an id is generated when it contains a digit, `:`, `«` or `»`, or starts with
+  `_r_`, as the ids of React's `useId` do; a class is generated when it starts with `css-`,
+  as Emotion's class names do.
+- `"text"` quotes the text the check measured, for a finding about text. For a finding about
+  an element, it quotes the element's `aria-label`, or its rendered text when it has no
+  `aria-label`. The quote strips the catalog's markers and collapses white space, and text
+  over 40 characters keeps its first 39 and ends with `…`.
+- An element inside a shadow tree is prefixed by the chain of its shadow hosts, outermost
+  first, joined with ` >> `. Each host is named by its tag, its id unless the id is generated
+  and its first class that is not generated, without text.
+- A finding about a pair names both elements as `A and B`, in tree order.
+
+Findings are keyed by rule and name, so repeats of one element in a state merge into one
+finding that carries the largest measured value among them. A button that renders with the
+same name in every row of a list, and overflows in each, yields one UX-1 finding. UX-1 and
+UX-2 define their measured values.
+
+A finding fails until a change removes it or the owner waives it. A waiver is a row in the
+surface's committed known-findings file, whose path the repository's design seam file,
+`.claude/design.md`, names. The row holds these fields:
+
+- the rule ID
+- the state
+- the form factor
+- the locale
+- for a check that reports elements, the element's name, or the pair's names
+- the waived value, in the unit of the rule's measured value
+- a link to the design note that records the reason
+- the date of the owner's approval
+
+The check accepts the finding while its measured value stays at or below the row's waived
+value, so a further rise fails again.
 
 ## Form factors
 
@@ -169,14 +198,10 @@ own terms, with a tolerance of 1 CSS pixel for subpixel rounding:
 
 Each finding names the state, the form factor, the locale and the element, in the form
 [Rule IDs and enforcement](#rule-ids-and-enforcement) defines, and cites UX-1. Its measured
-value is the excess: the larger excess of the two axes, rounded up to whole CSS pixels. Most
-findings come from the pseudo-locale run, because English copy written for its box rarely
-fails.
-
-A finding is waived by a row of the known-findings file in the form UX-4 defines, with UX-1
-as its rule ID, the element's name as an added field and an excess as its waived value. The
-row passes while the measured value stays at or below its waived value, so a further rise
-fails again.
+value is the largest excess any test on either axis measures, rounded up to whole CSS
+pixels. A UX-1 waiver row names the element, and its waived value is an excess in CSS
+pixels. Most findings come from the pseudo-locale run, because English copy written for its
+box rarely fails.
 
 A reviewer leaves these near misses alone:
 
@@ -195,30 +220,33 @@ No text run is drawn over another, and no text or control is drawn over a contro
 collects the boxes of every visible text run and every interactive element in a state. A text
 run's box takes its inline extent from `Range.getClientRects()` and its block extent from the
 line box, the computed `line-height` centred on the rectangle, for the reason UX-1 gives;
-`line-height: normal` resolves to the height of the range rectangle. The check intersects each
-pair and reports a pair whose intersection exceeds 1 CSS pixel on both axes, so edges that
-touch after subpixel rounding do not count. A pair in which one element is a DOM ancestor of
+`line-height: normal` resolves to the height of the range rectangle. Every box, of a text run
+or of an element, is cut by the ancestors that clip it: an ancestor whose `overflow` on an
+axis is other than `visible` cuts the box to its own on that axis. The walk up the ancestors
+stops past an element with `position: fixed`, because the viewport holds that element, and a
+box with nothing left takes no part. The check intersects each pair and reports a pair whose
+intersection exceeds 1 CSS pixel on both axes, so edges that touch after subpixel rounding do
+not count. A pair in which one element is a DOM ancestor of
 the other, such as a button and its label, is not compared. Geometric containment earns no
 exemption, so a badge drawn inside the box of a switch it is not part of still fails. A badge
 drawn across the switch beside it is the defect that produced this rule.
 
 Each finding cites UX-2 and names both elements, each in the form
 [Rule IDs and enforcement](#rule-ids-and-enforcement) defines. Its measured value is the
-overlap area, rounded up to whole square CSS pixels. A finding is waived by a row of the
-known-findings file in the form UX-4 defines, with UX-2 as its rule ID, the pair's names as
-an added field and an area as its waived value. The row passes while the measured value stays
-at or below its waived value.
+overlap area, rounded up to whole square CSS pixels. A UX-2 waiver row names the pair, and
+its waived value is an area in square CSS pixels.
 
-An element that is not drawn, because it or an ancestor has zero size, `visibility: hidden`
-or zero opacity, takes no part in the comparison, with one exception. A native `input`,
-`select` or `textarea` that is fully transparent, takes pointer events and sits inside a
-drawn ancestor counts, with its box clipped to that ancestor. Control libraries such as MUI
+An element that is not drawn, because it has zero size or `visibility: hidden`, or because it
+or an ancestor has zero opacity, takes no part in the comparison, with one exception. A
+native `input`, `select` or `textarea` that is itself fully transparent, takes pointer events
+and has no undrawn ancestor counts, with its box cut by the ancestors that clip it. Control
+libraries such as MUI
 draw a switch from non-interactive elements and lay a transparent native input on top to
 take the pointer, so the input's box is where the switch takes input. Without the exception,
 a badge drawn over such a switch overlaps no interactive element and goes unreported. The
 exception also makes a list row whose button runs under the row's own trailing control, such
-as a switch, a UX-2 finding. That finding stands, because the row nests one interactive
-element in the area of another.
+as a switch, a UX-2 finding. That finding stands, because the row lays one interactive
+element over another.
 
 The check reads two kinds of declared marker:
 
@@ -227,7 +255,9 @@ The check reads two kinds of declared marker:
   pairs within one layer and skips pairs that span a layer and the page beneath it.
 - Anchoring: the component layer marks a decoration that sits on another element, such as a
   badge on an icon, with `data-anchor` set to the ID of the element it decorates. The check
-  skips that one pair.
+  skips every pair of the decoration or one of its descendants with the anchored element or
+  one of its descendants, so a badge anchored to a switch is not reported against the
+  switch's transparent input.
 
 A reviewer leaves these near misses alone:
 
@@ -289,18 +319,9 @@ copy shows in the PR's diff. It reports a state over budget, citing UX-4 with th
 form factor, the count and the maximum.
 
 A state over budget fails until the design note proposes a restructure or the owner waives
-the excess. A waiver is a row in the surface's committed known-findings file, whose path the
-repository's design seam file, `.claude/design.md`, names. The row holds these fields:
-
-- the rule ID, UX-4
-- the state
-- the form factor
-- the locale
-- the waived value, one count with its new maximum
-- a link to the design note that records the reason
-- the date of the owner's approval
-
-The check accepts the state up to the waived value, so a further rise fails again.
+the excess with a known-findings row in the form
+[Rule IDs and enforcement](#rule-ids-and-enforcement) defines. A UX-4 row names no element,
+and its waived value is one count with its new maximum.
 
 A reviewer leaves these near misses alone:
 

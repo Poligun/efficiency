@@ -303,6 +303,16 @@ class States(unittest.TestCase):
         self.assertEqual(errors(text, seam), [])
         self.assertTrue(any("form factor 'wide'" in e for e in errors(EXAMPLE, seam)))
 
+    def test_form_factor_line_ignores_paths_and_wraps(self):
+        seam = make_seam(form_factors="- Form factors: `laptop`, `desktop` (the set in\n"
+                                      "  `web/src/forms.ts`), and `popup`\n")
+        self.assertEqual(seam.form_factors, ["laptop", "desktop", "popup"])
+
+    def test_removed_screen_has_no_states(self):
+        text = edit("| `album-view` | album | stays |", "| `album-view` | album | goes |")
+        self.assertIn("screen 'album-view' has states, yet the structure pass removes it "
+                      "('goes')", errors(text))
+
     def test_state_kind(self):
         text = edit("| `export-cancel-confirm` | - | dialog |",
                     "| `export-cancel-confirm` | - | modal |")
@@ -448,6 +458,20 @@ class UnavailableTools(unittest.TestCase):
         found = errors(text, make_seam(commands=UNAVAILABLE))
         self.assertTrue(any("M3-5 needs a self-check row that says 'not run'" in e
                             for e in found))
+
+    def test_wrapped_line_is_read(self):
+        commands = AVAILABLE.replace("- Checks: `npm run checks`\n",
+                                     "- Checks: the lint and check rules alone,\n"
+                                     "  not yet available (#22)\n")
+        self.assertEqual(make_seam(commands=commands).unavailable, ["Checks"])
+        text = edit(self.ROW, "| UX-1 to UX-8, UX-13, M3-1 to M3-5 | All pass. |")
+        self.assertTrue(any("UX-6's row must say 'not run'" in e
+                            for e in errors(text, make_seam(commands=commands))))
+
+    def test_continuation_stops_at_the_next_item(self):
+        commands = ("- Checks: `npm run checks`\n"
+                    "- Copy scan: `npm run copy-scan`\n  not yet available (#22)\n")
+        self.assertEqual(make_seam(commands=commands).unavailable, ["Copy scan"])
 
     def test_copy_scan_alone(self):
         commands = AVAILABLE.replace("`npm run copy-scan`", "not yet available (#22)")

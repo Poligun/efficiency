@@ -108,6 +108,18 @@ a dialog or a separate page wherever the flow calls for one. Record this in the 
 task flow, and say what moves, splits, merges or goes at the level of screens before
 turning to regions.
 
+A screen-level change to a screen the requirements place, such as a page that becomes a
+sequence of steps, a split, a merge or a dialog, needs two records besides the task flow:
+
+- a row of the structure pass on that screen's region, whose change is `splits into`,
+  `merges into`, or `stays` with the change stated in its reason, so the note shows the
+  screen-level change and not only the new regions it yields
+- an amendment for the product manager under the note's open questions, naming the
+  screen-map lines the change adds, moves or removes, so the map shows it
+
+Give the reason in terms of UX-11, and of UX-4 as well when the inventory budget drives
+the change.
+
 Then cover every region the requirements place and every region beside them in the same
 parent. For each region, decide one change: new, stays, moves to another parent, splits
 into new regions, merges into another region, or goes. Then apply the judgment rules to
@@ -137,10 +149,10 @@ the result:
 
 A requirement whose presentation breaks a rule is designed to the rule, not to the
 requirement. Cite the rule ID in the pass, and list the difference under the note's open
-questions as an amendment for the product manager. A move, split or merge of a region the
-requirements place is such an amendment too. Edit the screen map only for regions the requirements do
-not place, such as a region as built that the design restructures; the product manager
-updates the lines of placed regions with the amendment.
+questions as an amendment for the product manager. A move, split or merge of a region
+the requirements place is such an amendment too. Edit the screen map only for regions the
+requirements do not place, such as a region as built that the design restructures; the
+product manager updates the lines of placed regions with the amendment.
 
 ### 3. Write the design note
 
@@ -179,7 +191,10 @@ lists, and nothing more:
 - the catalog's existing English entries
 - the instruction to return the JSON array copy.md's outputs section defines
 
-Send no source code. Apply each returned entry to its placeholder, regenerate the
+Send no source code. Write the brief and the placeholder list to the design directory,
+`docs/design/<epic>-<slug>/`, and keep the returned copy there until the catalog takes
+it; none of the three lives anywhere else, such as a scratch or temporary directory.
+Apply each returned entry to its placeholder, regenerate the
 catalog with the seam's extract command, and run the seam's copy scan. Return each
 finding to the sub-session once; a string that fails a second time goes to the owner
 with its finding. An entry marked `omit` is a recommendation: decide it under UX-9, and
@@ -219,8 +234,9 @@ manager, recorded under open questions.
 ### 8. Record the approval and hand off
 
 When the owner approves, change one line of the requirements file: its status, from
-`Status: draft` to `Status: approved <YYYY-MM-DD>`. Change nothing else in it, and run
-the product-manager checker again. When no mock could be built, the approval covers the
+`Status: draft` to `Status: approved <YYYY-MM-DD>`. Change nothing else in it: edit that
+line in place and keep the file's line endings, CRLF or LF, as they are. Then run the
+product-manager checker again. When no mock could be built, the approval covers the
 design note; record that in the owner's notes.
 
 Put the mocks, the goldens, the design note, any screen-map change and the status line
@@ -234,10 +250,12 @@ waits for its merge.
 
 Report to the owner: the note's path, each move and removal with its rule ID, each
 amendment for the product manager, each missing component, and each step that could not
-run. The next step is the ticket step of the tracker seam, `.claude/tracker.md`, once
-the design PR has merged. Cut no tickets unless the owner asks; when asked, follow the
-tracker seam, put the mock task first when no mock exists, and point each task at the
-design note and the states it builds or wires.
+run. When no mock exists, say that the first task is a mock task whose PR the owner
+reviews against the note before any wiring task starts. The next step is the ticket step
+of the tracker seam, `.claude/tracker.md`, once the design PR has merged. Cut no tickets
+unless the owner asks; when asked, follow the tracker seam, put the mock task first when
+no mock exists, and point each task at the design note and the states it builds or
+wires.
 
 ## Review mode
 
@@ -250,8 +268,8 @@ Read these inputs for the surface the owner names:
 
 - the surface's state table
 - its goldens, for every platform, form factor, colour scheme and locale they cover,
-  laid out as `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png` under the
-  seam's goldens path
+  under the seam's goldens path and laid out as
+  `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png`
 - its inventory output and its known-findings file
 - the design note of each epic that built the surface, for the justifications it records
 - the output of the seam's checks command, run over the surface

@@ -66,7 +66,9 @@ so a cell must not contain one.
     line lists has a row; an entry `no <state> (<reason>)` needs none.
   - Kind: `base`, or `dialog` while a modal dialog is open.
   - Form factors: comma-separated names from the seam's `- Form factors:` line, or from
-    the generic guideline file's five form factors when the seam has no such line.
+    the generic guideline file's five form factors when the seam has no such line. From
+    that line, with its indented continuation lines, the checker takes only the
+    backticked kebab-case names and ignores any other backticked text, such as a path.
   - Fixture: not empty.
 - **Components table.** Under `## Components`, a table with the header
   `| Component | Use | Status |`, whose Status is `exists` or begins with `missing`.
@@ -103,6 +105,11 @@ do:
 - The task flow derives the user's path through the stories: which screens, steps,
   dialogs or pages the flow needs, and what the design moves, splits, merges or removes
   at the level of screens before it turns to regions.
+- A screen-level change to a screen the requirements place, such as a page that becomes
+  steps, a split, a merge or a dialog, has its own structure-pass row on that screen's
+  region (`splits into`, `merges into`, or `stays` with the change in the reason), and an
+  amendment for the product manager under open questions that names the screen-map lines
+  it needs. Its reason cites UX-11, and UX-4 when the budget drives it.
 - A structure-pass reason names the data the region reads, because the data determines
   its scope, and a move, split, merge or removal cites the rule behind it.
 - A fixture summary names the synthetic data, the item count of every collection (three

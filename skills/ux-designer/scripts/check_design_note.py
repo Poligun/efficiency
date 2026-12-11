@@ -23,7 +23,10 @@ Checks on a design note:
   - a rule self-check table that covers UX-9, UX-10, UX-11 and UX-12, and M3-6 when the
     seam's design system is Material 3
   - every UX-<n> and M3-<n> cited is a rule heading in a guideline file
-With --seam, also:
+  - no "### <region-id>" screen heading names a region the structure pass marks "goes"
+With --seam, also (a seam item's indented continuation lines belong to it, and the
+"Form factors" item contributes only its backticked kebab-case names, so a backticked
+path on that line is ignored):
   - every structure-pass scope is in the seam's vocabulary or "none"
   - the requirements path exists under the repository root (the seam directory's parent)
   - every structure-pass region other than a new one, every move or merge target and
@@ -105,6 +108,7 @@ SEAM_FORM_FACTORS_RE = re.compile(r"^- Form factors:(.*)$")
 SEAM_DESIGN_SYSTEM_RE = re.compile(r"^- Design system:(.*)$")
 SEAM_MAPS_RE = re.compile(r"^- Screen maps:(.*)$")
 SEAM_TOOL_RE = re.compile(r"^- (Checks|Screenshot suite|Copy scan):(.*)$")
+FORM_FACTOR_NAME_RE = re.compile(rf"^{ID}$")
 REQ_STORY_RE = re.compile(r"^### US-(\d+):")
 REQ_STATES_RE = re.compile(r"^States: (.*)$")
 REQ_NO_STATE_RE = re.compile(r"^[Nn]o ([A-Za-z-]+) \(")
@@ -325,17 +329,41 @@ class Seam:
     regions: set[str] | None = None  # every region ID of the screen maps, once loaded
 
 
+def seam_items(text: str) -> list[str]:
+    """Each list item of the seam with its continuation lines joined: an item starts at a
+    line that begins "- " and runs over the indented lines that follow it, up to the next
+    item, a blank line or an unindented line."""
+    items: list[str] = []
+    current: list[str] | None = None
+    for _, line in outside_fences(text):
+        if line.startswith("- "):
+            if current is not None:
+                items.append(" ".join(current))
+            current = [line.strip()]
+        elif current is not None and line.strip() and line[:1].isspace():
+            current.append(line.strip())
+        else:
+            if current is not None:
+                items.append(" ".join(current))
+            current = None
+    if current is not None:
+        items.append(" ".join(current))
+    return items
+
+
 def parse_seam(text: str, path: str) -> Seam:
     here = os.path.dirname(os.path.abspath(path))
     root = os.path.dirname(here) if os.path.basename(here) == ".claude" else here
     seam = Seam(path, root=root)
-    for _, line in outside_fences(text):
+    for line in seam_items(text):
         m = SEAM_SCOPES_RE.match(line)
         if m and not seam.scopes:
             seam.scopes = re.findall(r"`([^`]+)`", m.group(1))
         m = SEAM_FORM_FACTORS_RE.match(line)
         if m and not seam.form_factors:
-            seam.form_factors = re.findall(r"`([^`]+)`", m.group(1))
+            # Only backticked names count; a backticked path or file name is ignored.
+            seam.form_factors = [name for name in re.findall(r"`([^`]+)`", m.group(1))
+                                 if FORM_FACTOR_NAME_RE.match(name)]
         m = SEAM_DESIGN_SYSTEM_RE.match(line)
         if m and "Material 3" in m.group(1):
             seam.material3 = True
@@ -582,6 +610,9 @@ def check_states(section: Section, err, refs: References, seam: Seam | None,
     if not screens:
         err(section.line, "the states need one '### <region-id>' heading per screen")
     for screen in screens:
+        if structure_rows.get(screen.name) == "goes":
+            err(screen.line, f"screen '{screen.name}' has states, yet the structure pass "
+                             "removes it ('goes')")
         if known is not None and screen.name not in known | set(structure_rows):
             err(screen.line, f"screen '{screen.name}' is neither in a screen map nor a "
                              "row of the structure pass")

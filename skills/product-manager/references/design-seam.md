@@ -42,6 +42,10 @@ The `ux-designer` skill's `scripts/check_design_note.py` reads the `- Scopes:` a
   `not yet available` only. When a line holds them, every rule that tool enforces needs
   a row in the design note's rule self-check whose result contains `not run`.
 
+The checker reads each item together with its indented continuation lines, so a
+wrapped `not yet available` still counts. On the `- Form factors:` line it takes only the
+backticked kebab-case names and ignores any other backticked text, such as a path.
+
 Every other line is read by the skills as prose, so its wording may vary.
 
 ## Template

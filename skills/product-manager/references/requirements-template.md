@@ -131,4 +131,6 @@ The file is human-facing and follows the house voice. These rules apply on top o
 - Once the status reads `approved`, the body above `## Amendments` is frozen. A change
   becomes a dated amendment entry that names the stories, goals or features it alters;
   a placement change also updates the screen map in the same commit. An amendment that
-  changes a placement or a story goes back to the UX designer before tickets are cut.
+  changes a placement or a story goes back to the UX designer before tickets are cut,
+  unless it records a difference that the approved design note already lists; that
+  amendment follows the design and goes back to nobody.

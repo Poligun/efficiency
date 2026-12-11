@@ -263,7 +263,7 @@ class PlacementTest(unittest.TestCase):
                             for e in errors(self.check(text, map_with()))))
 
     def test_scope_mismatch_is_raised(self):
-        # The planted case: a household-wide history placed in the account panel.
+        # A feature whose scope differs from the scope of the region it names.
         text = VALID.replace("`import-history` (new)", "`account-panel`")
         found = errors(self.check(text, map_with()))
         self.assertTrue(any("F-2 depends on scope 'household' but region 'account-panel' "

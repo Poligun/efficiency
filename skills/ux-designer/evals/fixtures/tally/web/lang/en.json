@@ -1,0 +1,11 @@
+{
+  "app.nav.home.nav": "Home",
+  "app.nav.settings.nav": "Settings",
+  "home.accounts.switcher.label": "Account",
+  "home.transactions.tab.tab": "Transactions",
+  "home.rules.tab.tab": "Rules",
+  "home.transactions.dateFilter.label": "Date",
+  "home.transactions.empty.emptyTitle": "No transactions in this period",
+  "settings.backups.section.heading": "Backups",
+  "settings.users.section.heading": "Users"
+}

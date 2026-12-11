@@ -56,12 +56,12 @@
     // FormatJS's command line runs only as the message catalog's
     // extraction, a Bazel action; no source imports it.
     "@formatjs/cli",
-    // The Playwright provider's peer, which no source imports.
-    "playwright",
 {{#if !screenshots}}
-    // The screenshot feature's provider, in the manifest because one
-    // lockfile serves every feature combination; nothing here imports it.
+    // The screenshot feature's provider and its browser driver, in the
+    // manifest because one lockfile serves every feature combination;
+    // nothing here imports them.
     "@vitest/browser-playwright",
+    "playwright",
 {{/if}}
 {{#if !catalog}}
     // The message catalog's runtime, in the manifest because one lockfile

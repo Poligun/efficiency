@@ -48,7 +48,7 @@ const STILL_RASTER = [
 ];
 
 /** The suite files a browser project runs: `<surface>_screenshots_test.tsx`. */
-export const SUITE_FILES = "**/*_screenshots_test.tsx";
+const SUITE_FILES = "**/*_screenshots_test.tsx";
 
 /** An app's browser project: `base`, its Vite config, run in Chromium against the goldens. */
 export async function screenshotConfig(

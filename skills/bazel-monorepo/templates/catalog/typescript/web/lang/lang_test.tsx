@@ -9,7 +9,7 @@ describe("Localized", () => {
     render(
       <Localized locale="en">
         <FormattedMessage
-          id="web.greeting.title.heading"
+          id="greeting.page.title.heading"
           values={{ name: "Ada" }}
         />
       </Localized>,

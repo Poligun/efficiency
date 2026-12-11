@@ -6,7 +6,7 @@
 import path from "node:path";
 
 /** Where an update writes: the source tree and the suite's place in it. */
-export interface Update {
+interface Update {
   /** The source tree `bazel run` was started in. */
   readonly workspace: string;
   /** The app's package, the Vitest root the goldens' paths start at. */

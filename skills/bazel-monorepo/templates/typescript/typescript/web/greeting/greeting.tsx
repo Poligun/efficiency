@@ -10,7 +10,7 @@ import { defineMessages, FormattedMessage } from "react-intl";
 // missing one fails the type check.
 const messages = defineMessages<{ title: { name: string } }>({
   title: {
-    id: "web.greeting.title.heading",
+    id: "greeting.page.title.heading",
     defaultMessage: "Hello, {name}!",
     description: "The page's heading, greeting the person by name.",
   },

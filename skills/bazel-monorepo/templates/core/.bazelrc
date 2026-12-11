@@ -90,6 +90,21 @@ coverage --instrumentation_filter=//python[/:]
 # target (a container image's binary) has no profiling runtime in the
 # pinned toolchain, and its coverage would be meaningless anyway.
 coverage --build_tests_only
+{{#if screenshots}}
+
+# The screenshot suites (docs/conventions/typescript.md, TS-13) run on
+# native Windows x64, their one host. Bazel builds no runfiles tree there by
+# default, and the rules_js launcher then looks for a tool's entry point in
+# the target configuration's output tree instead of the exec
+# configuration's. The preset's platform-specific configs apply this on
+# Windows only.
+build:windows --enable_runfiles
+
+# A test's undeclared outputs stay files under test.outputs/ rather than an
+# outputs.zip, so a failed capture's actual image, golden and diff open as
+# they are.
+test --nozip_undeclared_test_outputs
+{{/if}}
 {{#if rust}}
 
 # Lint aspects, off by default because they slow down local iteration.

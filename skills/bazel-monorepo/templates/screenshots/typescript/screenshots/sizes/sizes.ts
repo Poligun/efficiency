@@ -18,7 +18,7 @@ export const FORM_FACTORS = {
   wide: { width: 2560, height: 1440 },
 } as const satisfies Record<string, Viewport>;
 
-export type FormFactor = keyof typeof FORM_FACTORS;
+type FormFactor = keyof typeof FORM_FACTORS;
 
 /**
  * The smallest window that holds each of `viewports` unscaled. Vitest's

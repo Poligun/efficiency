@@ -18,8 +18,9 @@ their own services, and the test-time checks: rustfmt, ruff, the Python
 format test, mypy, ESLint, Prettier and the buildifier check over every
 Bazel file. Where the TypeScript features exist, it also runs the
 screenshot comparisons on a host with a pinned browser and the message
-catalog's test (typescript.md TS-11, TS-14). Run both before calling work done; the second alone is "the
-gate" in conversation because it builds what it tests.
+catalog's test (typescript.md TS-11, TS-14). Run both before calling work
+done; the second alone is "the gate" in conversation because it builds
+what it tests.
 
 Every check is a target the wrappers declare (bazel.md BZ-4), so adding a
 library adds its checks, and nothing keeps a list of what to lint.

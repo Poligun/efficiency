@@ -10,7 +10,17 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["**/*.ts"],
-      exclude: ["**/*_test.ts", "vite.config.ts"],
+      // The browser seam: these run only inside a suite's browser project,
+      // where no coverage is taken, the way the Vitest launcher is left out
+      // of typescript/tools' report. Their logic lives in the files the
+      // unit tests cover.
+      exclude: [
+        "**/*_test.ts",
+        "vite.config.ts",
+        "browser_commands.ts",
+        "browser_config.ts",
+        "still.ts",
+      ],
     },
   },
 });

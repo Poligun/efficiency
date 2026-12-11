@@ -324,11 +324,17 @@ view, with no digest the repository checks.
 a test, unpinned. The machine's own Chrome: its version moves with the
 machine's updates.
 
-**Applies when.** TS-11 applies. As of 2026-12-10 the package pins
-Windows x64 only; Linux and macOS hosts skip the suite until an archive
-for them is added.
+**Applies when.** TS-11 applies. The suite's only host is Windows x64,
+where the gating goldens are captured, following the source's contract:
+the Windows set gates every merge, a macOS set may be committed but never
+gates, and the suite does not run under WSL. Windows x64 lies outside
+the hosts the rest of this package supports (bazel.md BZ-3), and on those
+supported hosts, Linux and macOS, the suite is skipped. On Windows the
+`.bazelrc` adds `--enable_runfiles`, which the rules_js launcher needs
+there, and every host keeps a test's undeclared outputs unzipped so a
+failed capture's images open as they are.
 
-## TS-14. The catalog is extracted in the sandbox, and a test holds it to the committed file
+## TS-14. The catalog is extracted by a Bazel action, and a test holds it to the committed file
 
 An app's English catalog, `en.json` in its `lang/` package, is what the
 FormatJS command line extracts from the app's message declarations in
@@ -384,7 +390,7 @@ the type check:
 ```tsx
 const messages = defineMessages<{ title: { name: string } }>({
   title: {
-    id: "web.greeting.title.heading",
+    id: "greeting.page.title.heading",
     defaultMessage: "Hello, {name}!",
     description: "The page's heading, greeting the person by name.",
   },
@@ -392,11 +398,13 @@ const messages = defineMessages<{ title: { name: string } }>({
 ```
 
 The id has at least four dot-separated camelCase segments,
-`screen.part.name.kind`. The last segment is the component kind the text
-fills (`button`, `heading`, `snackbar`, `dialogTitle` and the rest), as
-the copy rules of this collection's ux-designer skill list them, where
-each kind carries its length and punctuation limits. An id with fewer
-than four segments has no kind.
+`screen.part.name.kind`: in the example, the greeting screen's page title,
+a heading. The first segment is the screen that shows the text, not the
+app. The last segment is the component kind the text fills (`button`,
+`heading`, `snackbar`, `dialogTitle` and the rest), as the copy rules of
+this collection's ux-designer skill list them, where each kind carries
+its length and punctuation limits. An id with fewer than four segments
+has no kind.
 
 **Why.** The `simple` format keeps the id and the text and drops the
 description, so a kind in the id reaches the catalog and every check that

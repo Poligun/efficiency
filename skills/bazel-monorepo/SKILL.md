@@ -86,11 +86,11 @@ discovery:
    name upper-cased.
 3. **Languages**: Rust, TypeScript, protobuf (needs Rust or TypeScript).
    Python is always present as the tooling language; say so rather than
-   asking. With TypeScript, two optional features: the screenshot suite
-   (`--screenshots`, typescript.md TS-11 to TS-13), whose pinned browser
-   covers Windows x64 only, so other hosts skip it; and the message
-   catalog (`--catalog`, TS-14 and TS-15), which converts the example
-   screen's copy into catalog messages.
+   asking. With TypeScript, two optional features are available. The
+   screenshot suite (`--screenshots`, typescript.md TS-11 to TS-13) runs
+   only on Windows x64, a host outside the supported set, and the
+   supported hosts skip it. The message catalog (`--catalog`, TS-14 and
+   TS-15) converts the example screen's copy into catalog messages.
 4. **Hooks**: git hooks (pre-commit format check, pre-push gate), only
    when the target is a git repository.
 5. **Agent harness**: the Claude Code files (settings with pre-approved
@@ -205,7 +205,9 @@ pm-setup skill in this collection covers the tracker.
 ## Keeping the package honest
 
 `python3 scripts/test_apply.py` exercises the template renderer, the
-feature selection and the generated index; `python3 scripts/scrub_check.py`
+feature selection and the generated index, and holds a TypeScript-only
+apply to the digests in `scripts/testdata/` (a deliberate template change
+rewrites them with `--repin`); `python3 scripts/scrub_check.py`
 fails on any term the package must not contain, reading the term list
 from a private file outside every repository (its docstring names the
 path) and checking the public patterns alone when the file is absent.

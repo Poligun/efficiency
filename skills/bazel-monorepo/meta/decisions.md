@@ -118,12 +118,13 @@ The choices about the package itself:
   The extraction reads the sources of `ts_library` targets, which carry
   the sources themselves; the source reads emitted JavaScript, which this
   package's declaration-only type check does not produce.
-- **Windows x64 is the one pinned browser host.** The source pins only
-  that archive, with its digest; another host's digest would need the
-  archive downloaded and hashed here, and nothing has captured a golden
-  on one. Linux and macOS skip the suite, which leaves it inert on the
-  hosts the rest of the package covers until an archive is added
-  (IMPROVEMENTS.md).
+- **Windows x64 is the suite's only host.** The source's contract makes
+  the Windows set the gating one, keeps macOS goldens committed but never
+  gating, and runs no suite under WSL; the source pins only the Windows
+  archive, with its digest. Windows x64 lies outside the hosts the rest of
+  the package supports (bazel.md BZ-3), so the `.bazelrc` gains
+  `build:windows --enable_runfiles` for the rules_js launcher, and Linux
+  and macOS skip the suite. Archives for them are an improvement item.
 - **No Vite patch.** The source patches Vite 8.2.2 so its port probe
   stays off the wildcard addresses, which on Windows trigger a firewall
   prompt. Vite 7.3.6, which this package pins, binds the configured host

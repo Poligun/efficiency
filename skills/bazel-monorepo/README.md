@@ -40,8 +40,10 @@ first adds a screenshot suite: a state table per surface, a
 `screenshot_test` macro that compares each state with a committed golden
 in a pinned Chromium, an update target, and goldens under
 `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png`.
-As of 2026-12-10 the browser is pinned for Windows x64 only, and other
-hosts skip the suite. The second adds a message catalog: a
+The suite's only host is Windows x64, where the gating goldens are
+captured. That host lies outside the Linux and macOS hosts the rest of
+the package supports, and on those supported hosts the suite is skipped.
+The second adds a message catalog: a
 `messages_catalog` macro that extracts the English catalog from the
 `defineMessages` declarations, a target that writes it back, and a test
 that fails while the committed file is out of date.

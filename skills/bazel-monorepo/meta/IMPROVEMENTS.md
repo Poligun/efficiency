@@ -49,10 +49,11 @@ order of value:
       (decisions.md).
 - [ ] **An end-to-end run of the two TypeScript features.** As of
       2026-12-10 neither has been built by Bazel (design.md says what ran
-      outside it): an apply with every
-      feature on a Windows x64 host, through `bazel test //...`, the
-      example suite's update target and the catalog's run target, is the
-      check that records them in design.md.
+      outside it). The check that records them in design.md is an apply
+      with `--typescript --screenshots --catalog` on a Windows x64 host,
+      through `bazel test //...`, the example suite's update target and
+      the catalog's run target. Rust stays out of that run, because its
+      LLVM toolchain does not support Windows.
 - [ ] **The design checks inside the screenshot suite.** The source runs
       programmatic checks (overflow and overlap, with more to come) on
       every settled state, each failure citing a guideline rule ID, with

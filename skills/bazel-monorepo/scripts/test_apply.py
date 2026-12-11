@@ -14,6 +14,7 @@ Run:  python3 test_apply.py   (stdlib only)
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 import tempfile
@@ -27,6 +28,33 @@ import build_index  # noqa: E402
 import scrub_check  # noqa: E402
 
 VALUES = {"name": "demo", "ENV_PREFIX": "DEMO", "main_branch": "main", "date": "2026-01-01"}
+
+# The SHA-256 of every file a TypeScript-only apply writes, taken from the
+# templates before the screenshot and catalog features joined. The three
+# manifests carry the features' packages (one lockfile serves every
+# combination) and the convention documents describe the features, so
+# those are left out. A deliberate change to a TypeScript template rewrites
+# the pin with `python test_apply.py --repin`.
+PIN = os.path.join(HERE, "testdata", "typescript_only.sha256")
+UNPINNED = {"typescript/package.json", "typescript/pnpm-lock.yaml", "typescript/knip.jsonc"}
+
+
+def typescript_only_digests() -> dict[str, str]:
+    """Path to SHA-256 for the files of a TypeScript-only apply the pin covers."""
+    digests = {}
+    for relative, content, _ in apply.render_all({"typescript"}, VALUES):
+        relative = relative.replace(os.sep, "/")
+        if relative in UNPINNED or relative.startswith("docs/conventions/"):
+            continue
+        digests[relative] = hashlib.sha256(content).hexdigest()
+    return digests
+
+
+def write_pin() -> None:
+    os.makedirs(os.path.dirname(PIN), exist_ok=True)
+    with open(PIN, "w", encoding="utf-8", newline="\n") as handle:
+        for relative, digest in sorted(typescript_only_digests().items()):
+            handle.write(f"{digest}  {relative}\n")
 
 
 class RenderTest(unittest.TestCase):
@@ -158,6 +186,11 @@ class TypeScriptFeatureTest(unittest.TestCase):
         self.assertIn("--proto", apply.feature_error({"proto"}) or "")
         self.assertEqual(apply.main(["--target", "unused", "--name", "n", "--env-prefix", "N", "--catalog"]), 1)
 
+    def test_typescript_alone_renders_as_before_the_features(self) -> None:
+        with open(PIN, encoding="utf-8") as handle:
+            pinned = dict(reversed(line.split()) for line in handle if line.strip())
+        self.assertEqual(typescript_only_digests(), pinned)
+
     def test_feature_directories_follow_selection(self) -> None:
         self.assertNotIn("screenshots", apply.feature_dirs({"typescript"}))
         self.assertNotIn("catalog", apply.feature_dirs({"typescript"}))
@@ -174,6 +207,7 @@ class TypeScriptFeatureTest(unittest.TestCase):
             module = read(target, "MODULE.bazel")
             self.assertNotIn("chromium_headless_shell_win64", module)
             self.assertNotIn("bazel_skylib", module)
+            self.assertNotIn("--enable_runfiles", read(target, ".bazelrc"))
             greeting = read(target, "typescript", "web", "greeting", "greeting.tsx")
             self.assertIn("return `Hello, ${trimmed}!`;", greeting)
             self.assertNotIn("react-intl", greeting)
@@ -200,6 +234,9 @@ class TypeScriptFeatureTest(unittest.TestCase):
             self.assertIn('name = "chromium_headless_shell_win64"', module)
             self.assertIn("sha256 = ", module)
             self.assertIn("159.0.8154.6", module)
+            bazelrc = read(target, ".bazelrc")
+            self.assertIn("build:windows --enable_runfiles\n", bazelrc)
+            self.assertIn("test --nozip_undeclared_test_outputs\n", bazelrc)
             web = read(target, "typescript", "web", "BUILD.bazel")
             self.assertIn('name = "vitest_browser_config"', web)
             self.assertNotIn("//typescript/web/lang", web)
@@ -230,14 +267,14 @@ class TypeScriptFeatureTest(unittest.TestCase):
             self.assertIn('bazel_dep(name = "bazel_skylib", version = "1.9.2")', module)
             self.assertNotIn("chromium_headless_shell_win64", module)
             greeting = read(target, "typescript", "web", "greeting", "greeting.tsx")
-            self.assertIn('id: "web.greeting.title.heading"', greeting)
+            self.assertIn('id: "greeting.page.title.heading"', greeting)
             self.assertIn("defineMessages<{ title: { name: string } }>", greeting)
             self.assertNotIn("Hello, ${", greeting)
             # The committed catalog is what the extraction writes for the
             # example: one message, ids sorted, two-space JSON.
             self.assertEqual(
                 read(target, "typescript", "web", "lang", "en.json"),
-                '{\n  "web.greeting.title.heading": "Hello, {name}!"\n}\n',
+                '{\n  "greeting.page.title.heading": "Hello, {name}!"\n}\n',
             )
             self.assertIn('name = "messages"', read(target, "typescript", "web", "lang", "BUILD.bazel"))
             self.assertIn('"//typescript/web/lang"', read(target, "typescript", "web", "BUILD.bazel"))
@@ -331,4 +368,8 @@ class PackageTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if "--repin" in sys.argv:
+        write_pin()
+        print(f"wrote {PIN}")
+    else:
+        unittest.main()

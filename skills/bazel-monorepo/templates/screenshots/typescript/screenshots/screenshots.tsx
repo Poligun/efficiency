@@ -16,11 +16,11 @@ import { type FixedSize, type Size, sizeOf } from "./sizes/sizes";
 import { imagesLoaded, motionOver, still } from "./still";
 import { checkTable } from "./table";
 
-export { FORM_FACTORS } from "./sizes/sizes";
-export type { FixedSize, FormFactor, Size, Viewport } from "./sizes/sizes";
-export type { Scheme } from "./goldens";
-
-/** One row of a state table: what is mounted, and what shows once it has settled. */
+/**
+ * One row of a state table: what is mounted, and what shows once it has
+ * settled. A table's rows take this shape.
+ * @public
+ */
 export interface State {
   /** The golden's file name for the state: letters, digits, '-' and '_'. */
   readonly name: string;

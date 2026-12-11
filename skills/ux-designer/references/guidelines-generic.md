@@ -217,7 +217,7 @@ inventory run of UX-4 and applies these definitions:
   by {name}" holds two words however long the names are.
 - Two runs are the same text when they are equal after trimming, collapsing each run of
   whitespace to one space and folding case. Punctuation and digits stay, so "Sorts the queue
-  by size." and "Sorts the queue by size" differ.
+  by file size." and "Sorts the queue by file size" differ.
 
 The check reports two patterns, each citing UX-3 with the text or the message ID and its
 count:

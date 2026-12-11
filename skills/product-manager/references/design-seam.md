@@ -136,7 +136,8 @@ ADR 0046 as of 2026-12-10, whose text puts the scheme and the locale in the file
 ## The design directory
 
 Each epic's design directory, `docs/design/<epic>-<slug>/`, holds three kinds of file.
-The `ux-designer` skill writes the first and reads the other two:
+The `ux-designer` skill writes the design note, reads the sketches, and reads the
+comment file and writes its replies and status changes:
 
 - `design-note.md`: the design note, in the shape of the `ux-designer` skill's
   `references/design-note-template.md`.
@@ -183,8 +184,8 @@ Every note carries the first eight fields, and the last three are optional:
   name of a popup's fixed size.
 - `element`: the clicked element's name, in the form the checks give an element in a
   finding (the `ux-designer` skill's `references/guidelines-generic.md`), such as
-  `button.album-share "Share"` or `input.search-field #2`. Its ordinal is counted
-  differently from a check's, as the next subsection describes.
+  `button.album-share "Share"` or `input.search-field #2`. Its quote and its ordinal can
+  differ from a check's name for the same element, as the next subsection describes.
 - `text`: the owner's note.
 - `created`: the note's date, as `YYYY-MM-DD`.
 - `status`: `open`, `addressed` or `closed`, under the status rules below.
@@ -217,16 +218,28 @@ other move, such as addressing a note that is already addressed, and rejects an
 addressing reply that spans two lines. The workbench records nobody's identity with a
 change, so the roles hold by agreement: the designer never closes or reopens a note.
 
-#### Element ordinals
+#### Element names
 
-The note's element name and a check's name for the same element can differ in the
-ordinal as of 2026-12-10. A name that repeats within a state takes an ordinal, `#2` for
-the second element, and the overlay and the checks count different sets. The overlay
-counts every element of that description in the state, in document order through open
-shadow trees. A check counts only its candidates, the elements it names in tree order. A
-note's `input.search-field #2` and a known-findings row's `input.search-field #2` can
-therefore name different elements until instaload aligns the two counts. Match a note to
-a finding by the description first, and confirm the element in the frame.
+A note's element name and a check's name for the same element can differ in two parts as
+of 2026-12-10, until instaload aligns them:
+
+- The quotes come from different text. The overlay quotes the clicked element as a check
+  quotes a finding about an element: its `aria-label`, or else its rendered text
+  (`innerText`), which follows CSS `text-transform` and leaves out hidden text. A
+  finding about text, such as the `overflow` check's or a text run of the `overlap`
+  check, quotes the raw `textContent` of the measured text instead. The quotes differ
+  when the element has an `aria-label`, transforms its text through CSS or holds hidden
+  text: a button whose label CSS uppercases is `button.album-share "SHARE"` in a note
+  and `button.album-share "Share"` in an `overflow` finding.
+- The ordinals count different sets. A name that repeats within a state takes an
+  ordinal, `#2` for the second element. The overlay counts every element of that
+  description in the state, in document order through open shadow trees. A check counts
+  only its candidates, the elements it names in tree order. A note's
+  `input.search-field #2` and a known-findings row's `input.search-field #2` can
+  therefore name different elements.
+
+Match a note to a finding on the selector path, the part of the name before the quote,
+then compare the quote and the ordinal, and confirm the element in the frame.
 
 #### Keeping the file
 
@@ -238,8 +251,9 @@ a hand edit that breaks the file stops the overlay until someone repairs it.
 
 `version` versions the schema, and stays 1 as of 2026-12-10: the optional `surface`,
 `scheme` and `locale` arrived without a new version, because a reader that ignores them
-still reads every note. A field removed, a required field added or a field given a
-different meaning takes the next integer.
+still reads every note, and at worst applies a note to more frames than it names. A
+field removed, a required field added or a field given a different meaning takes the
+next integer.
 
 ## Example values
 

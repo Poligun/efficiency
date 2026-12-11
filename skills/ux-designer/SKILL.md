@@ -224,10 +224,11 @@ states to look at first. Then read the owner's input:
   text, a status and a thread of replies; the overlay also records the surface, the
   colour scheme and the locale. A note applies to its state at its form factor, on its
   surface and in its locale when it records them; a recorded scheme restricts nothing,
-  so the note applies in both schemes. As of 2026-12-10, the element's ordinal counts
-  every element of that description in the state, while a check's counts only the
-  check's candidates, so match a note to a finding by the description and confirm the
-  element in the frame.
+  so the note applies in both schemes. As of 2026-12-10, a note's element name can
+  differ from a check's name for the same element in its quote and in its ordinal, as
+  the design seam reference's element names subsection describes. Match a note to a
+  finding on the selector path, the part of the name before the quote, then compare the
+  quote and the ordinal, and confirm the element in the frame.
 - **Replies.** For each open note, change the design, then edit the note in the file:
   append the reply `{"author": "designer", "date": "<the day's YYYY-MM-DD>", "text":
   "<one line naming the change>"}` and set the status to `addressed` in the same edit.
@@ -236,10 +237,12 @@ states to look at first. Then read the owner's input:
   that meets the request's intent, leave the note `open`, and leave the decision to the
   owner. A note the owner reopened is open again, and the owner's reply states what
   still falls short. Never close or reopen a note, never delete one, and never change
-  the owner's text; closing and reopening are the owner's. Keep the file in the format,
-  indented by two spaces with a final line break, because the workbench rejects a write
-  over a file that breaks it. Log each note and reply in the design note's owner's
-  notes.
+  the owner's text; closing and reopening are the owner's. Keep the file valid JSON with
+  every required field, because the workbench rejects every change to a file that
+  breaks the format, which stops the owner's overlay. Keep the workbench's two-space
+  indentation and final line break as well, so the file's diffs stay small. Log each
+  note and reply in the design note's owner's notes, in the form the design note
+  template gives.
 - **Sketches.** Read every Excalidraw file in the design directory: its text elements,
   shapes and arrows. A sketch is an input to the design and never its source of truth;
   carry what it shows into the mocks and the note.

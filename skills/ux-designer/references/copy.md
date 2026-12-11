@@ -5,8 +5,8 @@ when it writes the strings of a message catalog. The second specifies `copy-scan
 check that enforces rule UX-13 of instaload's
 [ADR 0046](https://github.com/Poligun/instaload/blob/main/docs/adr/0046-design-workflow.md):
 copy passes a scan for banned phrases, length limits per component kind, and punctuation.
-As of 2026-12-10 no repository implements the scan; instaload's epic #335 implements it
-first, from this file and its machine-readable twin, [copy-scan.json](copy-scan.json).
+As of 2026-12-10 instaload implements the scan (instaload #380, merged at dd50883), from
+this file and its machine-readable twin, [copy-scan.json](copy-scan.json).
 
 The readers are the `ux-designer` skill, the sub-session it starts, and the engineer who
 implements the scan. All three work with FormatJS message catalogs, ICU MessageFormat and
@@ -251,7 +251,8 @@ The scan takes three inputs:
 
 - The English catalog, `en.json` in FormatJS's `simple` format: an object from message id
   to ICU source text.
-- `copy-scan.json`, whose `version` the scan supports.
+- `copy-scan.json`, whose `version` the scan supports, in the repository's vendored copy
+  that [The data file](#the-data-file) describes.
 - An optional allowlist, defined in [The allowlist](#the-allowlist).
 
 ### Component kind: the id's last segment
@@ -648,10 +649,13 @@ The exit status is one of three values:
 - 0: no findings. The scan prints nothing.
 - 1: one or more findings, each on its own line. A syntax error gates like any other
   finding.
-- 2: the scan could not run: a catalog, data or allowlist file that does not parse, a
-  `version` the scan does not support, a malformed allowlist entry, or a named allowlist
-  path that does not exist. One line on standard error names the cause, in the form
-  `UX-13 copy-scan: error: <cause>`.
+- 2: the scan could not run: arguments it does not accept, a catalog, data or allowlist
+  file that cannot be read or does not parse, a data file whose `version` the scan does
+  not support, that lacks a section or that holds a pattern which does not compile, a
+  malformed allowlist entry, or a named allowlist path that does not exist. One line on
+  standard error names the cause, in the form `UX-13 copy-scan: error: <cause>`. Any
+  other error that stops the scan exits 2 with such a line as well, so status 1 always
+  means findings.
 
 ## The data file
 
@@ -683,3 +687,9 @@ instead of restating the tables. Its top-level keys are these:
 
 The kind names in `kinds` are the strings the length table and the message ids use, with
 no aliases.
+
+A repository vendors the file: it copies `copy-scan.json` byte for byte from a commit of
+this repository, records that commit beside the copy, and refreshes the copy by a deliberate
+change, because its scan exits 2 on every version but its own. Instaload vendors it in
+`typescript/i18n/copy-scan/`, whose BUILD file names the source commit, and a test there
+pins the version.

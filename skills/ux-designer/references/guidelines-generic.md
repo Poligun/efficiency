@@ -69,7 +69,7 @@ state, so only the parts of one element merge, such as the lines of one text or 
 fragments of a link that wraps. A button that renders with the same name in every row of a
 list, and overflows in each, yields one UX-1 finding per row, the second named with `#2`.
 Two findings on different elements under one key are a fault in the naming, and the check
-fails rather than merge them. UX-1 and UX-2 define their measured values.
+fails rather than merge them. UX-1 to UX-4 define their measured values.
 
 A finding fails until a change removes it or a known-findings row waives it. A waiver is a
 row in the surface's committed known-findings file, whose path the repository's design seam
@@ -80,7 +80,9 @@ file, `.claude/design.md`, names. The row holds these fields:
 - the form factor, or the name of a popup's fixed size
 - the locale
 - optionally, the colour scheme
-- for a check that reports elements, the element's name, or the pair's names
+- what the finding names: for a check that reports elements, the element's name, or the
+  pair's names; for UX-3, the text or the message as the finding names it; for UX-4, the
+  count, as UX-4 defines
 - the waived value, in the unit of the rule's measured value
 - a link to the design note that records the reason
 - the date of the owner's approval, or `pending` until the owner approves the row
@@ -121,15 +123,29 @@ Every check runs in every locale, including a generated pseudo-locale that lengt
 string by about 40%. The pseudo-locale has no goldens; it lets the checks measure each layout
 against longer translations before any translation exists. UX-3 and UX-4 are the two
 exceptions: they count words and repetitions of the source text, so they run in the source
-locale, `en`, only.
+locale, `en`, only. They run at every form factor in one colour scheme, because a scheme
+changes no count, so a UX-3 or UX-4 waiver row names the locale `en` and no scheme.
 
 ## Inventory budget
 
-The screenshot suite writes three counts per state into a committed inventory file, and
-UX-4 holds each state to the maximums in this section. The suite takes the counts from an
-inventory run that renders each state once more with an instrumented catalog provider. The
-provider wraps every string it formats in two invisible markers, so the check can locate each
-message in the DOM, in text or in an attribute:
+Each screenshot suite commits one inventory file beside its state table, and UX-4 holds
+each state to the maximums in this section. For each state at each form factor, the file
+records the budget row the state takes, `base` or `dialog`, and its three counts; instaload
+names the file `inventory.json`. A test fails while its entry differs from what it counts,
+and the suite fails on an entry for a state or a form factor it does not run, so the file
+never goes stale and a change that adds controls or copy shows in the PR's diff. The suite's
+update target rewrites the file.
+
+The suite takes the counts from an inventory run, which renders each state once more at
+each form factor, in `en` and in one colour scheme, with an instrumented catalog provider.
+The provider marks from the first render. A message that the state formats into its own
+state before it settles, such as a stored error, therefore carries its markers too, and
+nothing re-renders after the state settles. Marking that starts only once the state has
+settled leaves such stored copy unmarked, and a provider that changes identity re-runs the
+effects keyed to it in the middle of the count. The state's settle and act steps read the
+page with the markers ignored, so a step written against the plain text works unchanged.
+The provider wraps every string it formats in two invisible markers, so the check can
+locate each message in the DOM, in text or in an attribute:
 
 - The start marker is U+E0001 LANGUAGE TAG, then the message ID spelled in the tag
   characters U+E0020 to U+E007E, one per ASCII character, then U+E007F CANCEL TAG.
@@ -146,22 +162,47 @@ text. The counts are defined as follows:
 
 - Interactive elements: nodes of the accessibility tree, read through the Chrome DevTools
   Protocol's `Accessibility.getFullAXTree`, whose role is interactive, such as `button`,
-  `link`, `checkbox`, `switch`, `tab`, `menuitem`, `textbox`, `combobox` or `slider`. A
-  control drawn in shadow DOM appears once in that tree, so it counts once.
+  `link`, `checkbox`, `switch`, `tab`, `menuitem`, `textbox`, `combobox` or `slider`. Chrome
+  names three interactive roles of its own, which count as well: `ToggleButton`,
+  `PopUpButton` for a native `select` and `DisclosureTriangle` for a `summary`. A control
+  drawn in shadow DOM appears once in that tree, so it counts once.
 - Messages: distinct message IDs whose markers the check finds in the counted DOM, after the
-  exclusions below.
-- Words: word segments of the text between the markers of each counted message, taken from
-  its first occurrence and counted with `Intl.Segmenter` at word granularity in `en`, keeping
-  the segments whose `isWordLike` is true.
+  exclusions below, and each distinct string of server-supplied copy (UX-3) that the counted
+  DOM draws.
+- Words: word segments of each counted message's text, with its arguments filled in, taken
+  from its first occurrence and counted with `Intl.Segmenter` at word granularity in `en`,
+  keeping the segments whose `isWordLike` is true. The text of a message nested in another
+  counts toward the nested message alone. A string of server-supplied copy counts its words
+  the same way.
+
+As of 2026-12-10 instaload's `inventory` check counts catalog messages only; its
+`repetition` check counts server-supplied copy, and its inventory does not yet.
 
 Three exclusions apply to every count. First, a subtree hidden by `display: none`, the
-`hidden` attribute, `inert` or `aria-hidden="true"` does not count. Second, the component
-layer marks the root of each item in a collection, such as a list row, a grid cell or a table
-row, with `data-collection-item` set to the item's zero-based index, and the check skips
-every item whose index is not 0. The number of rows a fixture supplies therefore does not
-move the inventory. Third, while a modal dialog is open, the dialog is counted alone, because
-the content behind its scrim is inert. The counts cover everything else the state renders,
-scrolled out of view or not.
+`hidden` attribute, `inert` or `aria-hidden="true"` does not count, and the messages and
+words leave out what `visibility: hidden` hides, as the accessibility tree does. Second, the
+component layer marks the root of each item in a collection, such as a list row, a grid cell
+or a table row, with `data-collection-item` set to the item's zero-based index, and the
+check skips every item whose index is not 0. The number of rows a fixture supplies therefore
+does not move the inventory. Third, while a modal dialog is open, the dialog is counted
+alone, together with any popover open over it, because the content behind its scrim is
+inert. A modal dialog is a `<dialog>` opened modally, or an element whose role is `dialog`
+or `alertdialog` with `aria-modal="true"`. It counts wherever it sits, inside a later
+collection item too, and its own attributes, such as its label, count with it. The counts
+cover everything else the state renders, scrolled out of view or not. For the interactive
+count, the check makes each later collection item, and everything beside an open modal
+dialog, inert for the length of the accessibility read, so the tree leaves them out as it
+leaves out every hidden subtree.
+
+A popover that is not a dialog takes one more rule. A menu, a select's listbox or another
+popover can hide the rest of the page from assistive technology by setting `aria-hidden` on
+the body's other children, as MUI's modal manager does, while the state still shows the
+page. The check treats a child of the body as such a popover when it holds no modal dialog
+and has the role `menu`, `listbox` or `presentation`, or holds an element with the role
+`menu` or `listbox`. While one is open, the counts ignore the `aria-hidden` on the body's
+other children. The page and the popover then count together against the `base` row, and a
+menu open over a modal dialog counts with that dialog against the `dialog` row. The check
+lifts that `aria-hidden` for the accessibility read only, and puts it back afterwards.
 
 The budget depends on the surface and on the state kind, not on the form factor. A page is a
 surface that fills the browser window, and its budget applies at every form factor the page
@@ -376,30 +417,51 @@ Enforced by: check `repetition`.
 
 A sentence repeated down a screen adds reading time without adding information. The sentence
 belongs once, at the level of the region it describes. The check runs in `en` on the
-inventory run of UX-4 and applies these definitions:
+inventory run of UX-4, reads the text the state draws, and applies these definitions:
 
 - A run of static text is the text between one pair of markers, with the message's
-  arguments filled in and the markers stripped.
+  arguments filled in and the markers stripped, or a stretch of server-supplied copy,
+  defined below. A message in an attribute forms no run.
 - A run is sentence-length when its message's own words number six or more. The own words
   are the `en` source template with every argument removed, rich-text tags dropped but their
   content kept, and only the `other` branch of a plural or select kept, counted as
   `Intl.Segmenter` word segments whose `isWordLike` is true. Arguments are data, so "Shared
-  by {name}" holds two words however long the names are.
+  by {name}" holds two words however long the names are. Server-supplied copy has no
+  arguments, so all its words are its own.
 - Two runs are the same text when they are equal after trimming, collapsing each run of
   whitespace to one space and folding case. Punctuation and digits stay, so "Sorts the queue
   by file size." and "Sorts the queue by file size" differ.
 
-The check reports two patterns, each citing UX-3 with the text or the message ID and its
-count:
+Server-supplied copy is text that a server writes for the product and the screen renders as
+data, unformatted and without markers, such as a job's description or a status line the
+server writes. The product's authors write it, as they write the catalog, so it is counted
+copy, distinct from user data such as a file name or a caption, which repeats freely. A
+surface's state table declares it as a list of the strings the server writes, as the
+table's fixtures supply them; instaload's state tables name that list `serverCopy`. A
+stretch of drawn text outside every message, within one text node, that equals a declared
+string under the comparison above is a run. UX-4 counts the declared strings as messages.
+The copy scan reads the catalog only, so it never reaches this copy. The server's owner
+applies the copy rules to it, as [copy.md](copy.md) requires for a server-written reason.
 
-- The same sentence-length run appears three or more times in one state.
+The check reports three kinds of finding, each citing UX-3:
+
+- The same sentence-length run appears three or more times in one state. The finding names
+  the text as `text "<text>"`, quoted as element names quote text, and its value is the
+  number of times the text shows.
 - One sentence-length message ID renders three or more times in one state, even when its
-  arguments differ per item, so a per-item argument does not hide the repetition.
+  arguments differ per item, so a per-item argument does not hide the repetition. The
+  finding names the message as `message <id>`, and its value is the number of renders. The
+  check skips this finding when every render is one text that the first kind already
+  reports.
+- A collection supplies fewer than three items. The component layer marks the items with
+  `data-collection-item`. The finding names the element that holds the items, and its
+  value is the number of items the collection lacks.
 
 A state that shows a collection supplies at least three items in its fixture, so a sentence
 repeated per item shows up in the count. The recorded case is a six-word helper sentence
 printed under every running job: it belongs once, beside the heading of the job list, or
-nowhere (UX-9).
+nowhere (UX-9). The sentence is server-supplied copy, so the check counts it once the state
+table declares it.
 
 A reviewer leaves these near misses alone:
 
@@ -416,14 +478,18 @@ Enforced by: check `inventory`.
 
 A state's three counts stay at or under the maximums in
 [Inventory budget](#inventory-budget) for its surface and state kind. The check runs in `en`
-on the inventory run and commits the counts per state, so a change that adds controls or
-copy shows in the PR's diff. It reports a state over budget, citing UX-4 with the state, the
-form factor, the count and the maximum.
+on the inventory run and commits the counts per state and form factor, so a change that adds
+controls or copy shows in the PR's diff. Server-supplied copy, which UX-3 defines, counts
+toward the messages and the words like a catalog message. The check reports a state over
+budget, citing UX-4 with the state, the form factor, the count and the maximum; the
+finding's measured value is the count.
 
 A state over budget fails until the design note proposes a restructure or the owner waives
 the excess with a known-findings row in the form
-[Rule IDs and enforcement](#rule-ids-and-enforcement) defines. A UX-4 row names no element,
-and its waived value is one count with its new maximum.
+[Rule IDs and enforcement](#rule-ids-and-enforcement) defines. A UX-4 row names the count it
+waives in place of an element, as `interactive elements`, `messages` or `words`, and its
+waived value is that count's new maximum, so a state over budget on two counts takes two
+rows.
 
 A reviewer leaves these near misses alone:
 

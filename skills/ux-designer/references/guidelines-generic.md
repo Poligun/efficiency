@@ -37,6 +37,18 @@ leaves alone. [check_guidelines.py](../scripts/check_guidelines.py) verifies tha
 guideline files agree with the rule table of ADR 0046 and that every rule carries its near
 misses.
 
+A check that reports an element names it the same way under every rule, so the name stays
+stable from run to run and a known-findings row (UX-4) keeps matching its finding. The name
+joins the element's tag, its id unless the id is generated, its first class that is not
+generated, and its text cut at 40 characters. A generated id or class is one that a framework
+or a styling library derives from the tree or the styles, such as an id from React's `useId`
+or a hashed class from a CSS-in-JS library, so it changes when the code around it changes. An
+element inside a shadow tree takes as a prefix the chain of its shadow hosts, from the
+outermost host inward, each named by its tag, id and class. Findings are keyed by this name,
+so repeats of one element in a state, such as a row repeated at the head of its list, merge
+into one finding that carries the largest measured value among them. Each check's rule
+defines its measured value.
+
 ## Form factors
 
 The checks run at the five form factors of ADR 0046. Each form factor is one viewport in CSS
@@ -155,9 +167,16 @@ own terms, with a tolerance of 1 CSS pixel for subpixel rounding:
   rectangles, because they measure the glyphs' content area, which exceeds the line box
   under a tight line height, such as CJK text in the title-large type role.
 
-Each finding names the state, the form factor, the locale, the element and the excess in CSS
-pixels, and cites UX-1. Most findings come from the pseudo-locale run, because English copy
-written for its box rarely fails.
+Each finding names the state, the form factor, the locale and the element, in the form
+[Rule IDs and enforcement](#rule-ids-and-enforcement) defines, and cites UX-1. Its measured
+value is the excess: the larger excess of the two axes, rounded up to whole CSS pixels. Most
+findings come from the pseudo-locale run, because English copy written for its box rarely
+fails.
+
+A finding is waived by a row of the known-findings file in the form UX-4 defines, with UX-1
+as its rule ID, the element's name as an added field and an excess as its waived value. The
+row passes while the measured value stays at or below its waived value, so a further rise
+fails again.
 
 A reviewer leaves these near misses alone:
 
@@ -177,11 +196,29 @@ collects the boxes of every visible text run and every interactive element in a 
 run's box takes its inline extent from `Range.getClientRects()` and its block extent from the
 line box, the computed `line-height` centred on the rectangle, for the reason UX-1 gives;
 `line-height: normal` resolves to the height of the range rectangle. The check intersects each
-pair and reports a pair whose intersection has a nonzero area. Each finding cites UX-2 with
-both elements and the size of the overlap in CSS pixels. A pair in which one element is a DOM
-ancestor of the other, such as a button and its label, is not compared. Geometric containment
-earns no exemption, so a badge drawn inside the box of a switch it is not part of still fails.
-A badge drawn across the switch beside it is the defect that produced this rule.
+pair and reports a pair whose intersection exceeds 1 CSS pixel on both axes, so edges that
+touch after subpixel rounding do not count. A pair in which one element is a DOM ancestor of
+the other, such as a button and its label, is not compared. Geometric containment earns no
+exemption, so a badge drawn inside the box of a switch it is not part of still fails. A badge
+drawn across the switch beside it is the defect that produced this rule.
+
+Each finding cites UX-2 and names both elements, each in the form
+[Rule IDs and enforcement](#rule-ids-and-enforcement) defines. Its measured value is the
+overlap area, rounded up to whole square CSS pixels. A finding is waived by a row of the
+known-findings file in the form UX-4 defines, with UX-2 as its rule ID, the pair's names as
+an added field and an area as its waived value. The row passes while the measured value stays
+at or below its waived value.
+
+An element that is not drawn, because it or an ancestor has zero size, `visibility: hidden`
+or zero opacity, takes no part in the comparison, with one exception. A native `input`,
+`select` or `textarea` that is fully transparent, takes pointer events and sits inside a
+drawn ancestor counts, with its box clipped to that ancestor. Control libraries such as MUI
+draw a switch from non-interactive elements and lay a transparent native input on top to
+take the pointer, so the input's box is where the switch takes input. Without the exception,
+a badge drawn over such a switch overlaps no interactive element and goes unreported. The
+exception also makes a list row whose button runs under the row's own trailing control, such
+as a switch, a UX-2 finding. That finding stands, because the row nests one interactive
+element in the area of another.
 
 The check reads two kinds of declared marker:
 
@@ -198,7 +235,8 @@ A reviewer leaves these near misses alone:
   tooltip, when the surface sits in the top layer or carries `aria-modal`.
 - A badge anchored to its icon through `data-anchor`, as Material 3 places a badge on a
   navigation icon. A badge placed over any other element still fails.
-- An element with zero size, `visibility: hidden` or zero opacity.
+- An element with zero size, `visibility: hidden` or zero opacity, other than the
+  transparent native control described above.
 
 ### UX-3: The same sentence-length static text appears at most twice in a state
 

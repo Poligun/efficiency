@@ -356,6 +356,10 @@ class JudgmentTests(unittest.TestCase):
         self.assertEqual((outcome(result, "D2")["outcome"], outcome(result, "D3")["outcome"]), ("missed", "review"))
         self.assertEqual(result["unmatched"], [])
 
+    def test_reject_after_accept_of_the_same_finding_is_an_error(self):
+        with self.assertRaisesRegex(sr.InputError, "awaits no judgment"):
+            run(TIED, key_text=TIED_KEY, accept=[(1, "D3")], reject=[(1, "D2")])
+
     def test_decision_on_a_credited_finding_is_an_error(self):
         with self.assertRaisesRegex(sr.InputError, "awaits no judgment"):
             run(report(row()), accept=[(1, None)])

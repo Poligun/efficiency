@@ -77,11 +77,13 @@ that claims a check is listed as a false claim and counts as the review's.
 
 Judgment: the grader settles each `needs judgment` entry against the defect's Finding
 sentence. --accept N credits finding N to the one defect it awaits judgment for, and
---accept N:D2 to D2 when it awaits several; an accepted finding leaves every other
-defect's judgment list. --reject N or N:D2 removes the entry, and a finding with no entry
-left joins the unmatched findings. --settled rejects every entry still open, so each
-defect reads check, review or missed. An index or defect that names no open entry is an
-error; defect IDs compare case-insensitively.
+--accept N:D2 to D2 when it awaits several. An accept closes all of the finding's
+entries, so the finding leaves every other defect's judgment list, and a later --reject
+of one of them names no open entry and exits 2; every --accept applies before any
+--reject. --reject N or N:D2 removes the entry, and a finding with no entry left joins the
+unmatched findings. --settled rejects every entry still open, so each defect reads check,
+review or missed. An index or defect that names no open entry is an error; defect IDs
+compare case-insensitively.
 
 Usage:
   python score_review.py KEY FINDINGS [--format table|json] [--checks-unavailable]

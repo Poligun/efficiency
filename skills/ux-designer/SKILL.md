@@ -308,7 +308,10 @@ UX-11: UX-11 is the structure pass of design mode, and a review cites it only fo
 surface's structure as a whole, never as the finding about a single region.
 
 A finding the known-findings file waives is known, not new, up to the waived value; a
-value above the waived value is a new finding. A departure a design note justifies by
+value above the waived value is a new finding. A row whose approval reads `pending` is a
+baseline the owner has not accepted, not a waiver: its finding goes in the findings table,
+caught by the row's check, and its Finding cell states that the row awaits the owner's
+approval. A departure a design note justifies by
 rule ID is reported as known, with the note's path.
 
 ### 3. Report
@@ -333,7 +336,10 @@ Each row holds one rule ID; a defect that breaks two rules takes two rows.
 - Form factor names each form factor where it shows, or `all`.
 - Scheme names each colour scheme where it shows, or `all`.
 - Caught by starts with the check's name, such as check `overlap`, or with `review` when
-  only this review found it. When the seam's checks are not yet available, every row
+  only this review found it. A check catches a finding that its run reports or that a row
+  of the surface's known-findings file records; when the checks did not run during the
+  review, the committed row is the evidence, and the cell names it, such as check
+  `overlap` (known-findings row). When the seam's checks are not yet available, every row
   reads `review`, and a defect that a check would measure adds the check's name, such as
   `review; check overlap not built`. A defect that review caught and a program could
   measure is a candidate for a new check; say so.

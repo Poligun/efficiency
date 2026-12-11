@@ -29,9 +29,12 @@ such as requirements, screen map, scope, design seam and design pass, are define
 - **Placeholder**: a catalog message whose id the designer declares, following copy.md's
   `screen.part.name.kind` convention, and whose text the copy sub-session writes.
 - **Workbench comment**: a note the owner attaches to one element of one state at one
-  form factor in the workbench. The comment file in the design directory stores it; the
-  designer marks it addressed with a one-line reply, and only the owner closes it. The
-  format is in the product-manager skill's
+  form factor in the workbench, and, when the note records them, on one surface and in
+  one locale. The comment file in the design directory stores it with its thread of
+  replies. The designer marks an open note addressed with a one-line reply, and only the
+  owner closes a note or reopens it. The note names its element as the checks do, except
+  that, as of 2026-12-10, its ordinal counts every element of that description in the
+  state. The format is in the product-manager skill's
   [references/design-seam.md](../../product-manager/references/design-seam.md).
 - **Known-findings file**: a surface's committed list of check findings that the owner
   has waived, such as a UX-4 excess, each row with its rule ID, state, form factor,

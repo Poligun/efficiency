@@ -148,8 +148,8 @@ The `ux-designer` skill writes the first and reads the other two:
 ### The comment file
 
 The workbench's overlay writes one note each time the owner clicks an element and writes
-a comment. The file is one JSON object, and a repository's workbench writes it in this
-shape:
+a comment, and it records each reply and each change of status on that note. The file is
+one JSON object in the shape below, which instaload's overlay writes as of 2026-12-10:
 
 ```json
 {
@@ -159,35 +159,87 @@ shape:
       "id": "n1",
       "state": "album-populated",
       "formFactor": "laptop",
-      "element": "[data-testid=album-share]",
+      "element": "button.album-share \"Share\"",
       "text": "The share action belongs beside the album title.",
       "created": "2026-12-11",
       "status": "addressed",
       "replies": [
         {"author": "designer", "date": "2026-12-11", "text": "Moved the share action into the top app bar."}
-      ]
+      ],
+      "surface": "album",
+      "scheme": "dark",
+      "locale": "en"
     }
   ]
 }
 ```
 
-The fields have these meanings:
+Every note carries the first eight fields, and the last three are optional:
 
-- `id`: a string unique within the file, which the workbench assigns.
+- `id`: a string unique within the file. The workbench assigns `n1`, `n2` and so on, one
+  past the highest number in the file.
 - `state`: the state table row the owner commented on, by its state ID.
-- `formFactor`: one of the form factors the seam's `- Form factors:` line names.
-- `element`: the selector the workbench recorded for the clicked element, such as a
-  `data-testid` attribute selector.
+- `formFactor`: one of the form factors the seam's `- Form factors:` line names, or the
+  name of a popup's fixed size.
+- `element`: the clicked element's name, in the form the checks give an element in a
+  finding (the `ux-designer` skill's `references/guidelines-generic.md`), such as
+  `button.album-share "Share"` or `input.search-field #2`. Its ordinal is counted
+  differently from a check's, as the next subsection describes.
 - `text`: the owner's note.
 - `created`: the note's date, as `YYYY-MM-DD`.
-- `status`: `open`, `addressed` or `closed`. The workbench creates a note `open`. The
-  designer sets `addressed` and adds a reply of one line that names the change. Only the
-  owner sets `closed`, or sets an addressed note back to `open` with a reply of their own.
-- `replies`: the thread, oldest first; each reply has `author` (`owner` or `designer`),
-  `date` and `text`.
+- `status`: `open`, `addressed` or `closed`, under the status rules below.
+- `replies`: the thread, oldest first. Each reply carries `author` (`owner` or
+  `designer`), `date` as `YYYY-MM-DD`, and `text`.
+- `surface`: the surface whose state the note is on, which tells apart two surfaces with
+  a state of the same name. A note without a surface applies to the state of that name on
+  every surface.
+- `scheme`: the colour scheme the frame showed. The scheme records the frame and
+  restricts nothing: the note applies in both schemes, because the element is the same
+  one and only its colours differ.
+- `locale`: the locale the frame showed. A note that records a locale applies only to
+  frames of that locale, because the element's name quotes its text.
 
-A note is never deleted, so the file keeps the history of the review. `version` versions
-the schema: a field added, removed or given a different meaning takes the next integer.
+The overlay records `surface`, `scheme` and `locale` on every note it writes, and a note
+written by hand may leave them out. A note's fields and a reply's text are never blank.
+
+The workbench creates a note `open`. After that, a status changes only by the moves in
+this table, and each move belongs to one role:
+
+| New status | From | Set by | Reply with the move |
+|---|---|---|---|
+| `addressed` | `open` | the designer | required, one line naming the change |
+| `closed` | `open` or `addressed` | the owner | optional |
+| `open` | `addressed` or `closed` | the owner | required |
+
+A reply that comes with a move is recorded under the role the table names. Either role
+may also add a reply without a move, to a note in any status. The workbench rejects every
+other move, such as addressing a note that is already addressed, and rejects an
+addressing reply that spans two lines. The workbench records nobody's identity with a
+change, so the roles hold by agreement: the designer never closes or reopens a note.
+
+#### Element ordinals
+
+The note's element name and a check's name for the same element can differ in the
+ordinal as of 2026-12-10. A name that repeats within a state takes an ordinal, `#2` for
+the second element, and the overlay and the checks count different sets. The overlay
+counts every element of that description in the state, in document order through open
+shadow trees. A check counts only its candidates, the elements it names in tree order. A
+note's `input.search-field #2` and a known-findings row's `input.search-field #2` can
+therefore name different elements until instaload aligns the two counts. Match a note to
+a finding by the description first, and confirm the element in the frame.
+
+#### Keeping the file
+
+A note is never deleted, so the file keeps the history of the review. The workbench
+writes the file as JSON indented by two spaces with a final line break, and keeps any
+field outside the format. The workbench rejects every change to a file that breaks the
+format, such as one with a missing field, an unknown status or two notes with one ID, so
+a hand edit that breaks the file stops the overlay until someone repairs it.
+
+`version` versions the schema, and stays 1 as of 2026-12-10: the optional `surface`,
+`scheme` and `locale` arrived without a new version, because a reader that ignores them
+still reads every note. A field removed, a required field added or a field given a
+different meaning takes the next integer.
 
 ## Example values
 

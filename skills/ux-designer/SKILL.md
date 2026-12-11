@@ -179,6 +179,8 @@ path:
   as its interim text (UX-8). The copy sub-session replaces the text in step 5.
 - Give every collection at least three items, so a sentence repeated per item reaches
   the repetition check (UX-3).
+- Declare in the state table the server-supplied copy the fixtures render, such as a
+  job's description, so UX-3 and UX-4 count it as copy rather than user data.
 
 ### 5. Delegate the copy
 

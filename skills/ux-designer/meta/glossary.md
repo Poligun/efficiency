@@ -26,6 +26,10 @@ such as requirements, screen map, scope, design seam and design pass, are define
   locale, on one platform, stored at
   `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png`, so every
   combination of a state has the same file name.
+- **Server-supplied copy**: text a server writes for the product that the screen renders
+  as data, outside the catalog, such as a job's description. The state table declares it
+  (instaload's field is `serverCopy`), and UX-3 and UX-4 count it as copy, never as user
+  data.
 - **Placeholder**: a catalog message whose id the designer declares, following copy.md's
   `screen.part.name.kind` convention, and whose text the copy sub-session writes.
 - **Workbench comment**: a note the owner attaches to one element of one state at one

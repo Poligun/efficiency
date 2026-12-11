@@ -18,8 +18,15 @@ from a forgotten line. Commit the file in its own change before the first design
 
 ## Parsed lines
 
-`scripts/check_requirements.py` reads two lines of this file, and both keep this exact
-form:
+Both design checkers read this file through this skill's `scripts/design_seam.py`, which
+the `ux-designer` skill's checker imports from the product-manager skill installed beside
+it, so the two read every line by one rule. A parsed line is a top-level list item, `- <Name>: <value>`, outside
+fenced code blocks. Its value runs over the indented lines that follow it and ends at a
+blank line, an unindented line or an indented list item, so a field may wrap and a
+nested list item never extends it. A nested item and its own continuation lines belong to
+no field. When a name appears twice, the first item counts.
+
+`scripts/check_requirements.py` reads two lines of this file, and both keep this form:
 
 - `- Scopes:` followed by backticked scope names, listed from the narrowest to the widest.
   A name is lowercase words joined by hyphens. The scope `none`, for a region that shows
@@ -35,16 +42,18 @@ The `ux-designer` skill's `scripts/check_design_note.py` reads the `- Scopes:` a
 - `- Form factors:` followed by backticked form-factor names, such as `laptop` or
   `popup`: the form factors any of the repository's state tables may name. The line is
   optional; without it, the checker takes the five form factors of the `ux-designer`
-  skill's generic guideline file.
+  skill's generic guideline file. A line that holds no backticked kebab-case name gets
+  a warning, and the checker takes the same five.
 - `- Design system:` read for the words `Material 3` only. When they appear, a design
   note's rule self-check also covers M3-6.
 - `- Checks:`, `- Screenshot suite:` and `- Copy scan:`, read for the words
   `not yet available` only. When a line holds them, every rule that tool enforces needs
   a row in the design note's rule self-check whose result contains `not run`.
 
-The checker reads each item together with its indented continuation lines, so a
-wrapped `not yet available` still counts. On the `- Form factors:` line it takes only the
-backticked kebab-case names and ignores any other backticked text, such as a path.
+A wrapped `not yet available` therefore still counts, while a nested item such as
+`  - lint: not yet available` under `- Checks:` does not mark the Checks command
+unavailable. On the `- Form factors:` line the checker takes only the backticked
+kebab-case names and ignores any other backticked text, such as a path.
 
 Every other line is read by the skills as prose, so its wording may vary.
 

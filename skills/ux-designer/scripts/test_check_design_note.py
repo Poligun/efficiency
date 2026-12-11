@@ -308,6 +308,16 @@ class States(unittest.TestCase):
                                       "  `web/src/forms.ts`), and `popup`\n")
         self.assertEqual(seam.form_factors, ["laptop", "desktop", "popup"])
 
+    def test_form_factor_line_without_a_name_warns(self):
+        seam = make_seam(form_factors="- Form factors: laptop and desktop, as in\n"
+                                      "  `web/src/forms.ts`\n")
+        self.assertEqual(seam.form_factors, [])
+        self.assertEqual([(f.level, f.line) for f in seam.findings], [("warning", 6)])
+        self.assertIn("names no backticked kebab-case form factor",
+                      seam.findings[0].message)
+        self.assertEqual(errors(EXAMPLE, seam), [])  # the guideline set applies
+        self.assertEqual(make_seam().findings, [])
+
     def test_removed_screen_has_no_states(self):
         text = edit("| `album-view` | album | stays |", "| `album-view` | album | goes |")
         self.assertIn("screen 'album-view' has states, yet the structure pass removes it "
@@ -473,6 +483,14 @@ class UnavailableTools(unittest.TestCase):
                     "- Copy scan: `npm run copy-scan`\n  not yet available (#22)\n")
         self.assertEqual(make_seam(commands=commands).unavailable, ["Copy scan"])
 
+    def test_continuation_stops_at_a_nested_item(self):
+        commands = AVAILABLE.replace("- Checks: `npm run checks`\n",
+                                     "- Checks: `npm run checks`\n"
+                                     "  - lint: not yet available (#22)\n")
+        self.assertEqual(make_seam(commands=commands).unavailable, [])
+        text = edit(self.ROW, "| UX-1 to UX-8, UX-13, M3-1 to M3-5 | All pass. |")
+        self.assertEqual(errors(text, make_seam(commands=commands)), [])
+
     def test_copy_scan_alone(self):
         commands = AVAILABLE.replace("`npm run copy-scan`", "not yet available (#22)")
         text = edit(self.ROW, "| UX-1 to UX-8, M3-1 to M3-5 | All pass. |\n"
@@ -504,6 +522,36 @@ class Cli(unittest.TestCase):
             self.assertEqual(self.run_script(bad).returncode, 1)
             self.assertEqual(self.run_script(good, "--requirements", req).returncode, 1)
             self.assertEqual(self.run_script(os.path.join(tmp, "missing.md")).returncode, 2)
+
+    def test_seam_warning_is_printed(self):
+        repo = Repository()
+        try:
+            seam = cdn.read(repo.seam_path).replace(
+                "- Design system:", "- Form factors: laptop and desktop\n- Design system:")
+            with open(repo.seam_path, "w", encoding="utf-8") as f:
+                f.write(seam)
+            note = os.path.join(repo.tmp.name, "note.md")
+            with open(note, "w", encoding="utf-8") as f:
+                f.write(EXAMPLE)
+            ok = self.run_script(note, "--seam", repo.seam_path)
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            self.assertIn("design.md:6: warning: the Form factors line names no", ok.stdout)
+            self.assertIn("0 error(s), 1 warning(s)", ok.stdout)
+        finally:
+            repo.close()
+
+    def test_missing_seam_reader_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts = os.path.join(tmp, "skills", "ux-designer", "scripts")
+            os.makedirs(scripts)
+            with open(os.path.join(scripts, "check_design_note.py"), "w",
+                      encoding="utf-8") as f:
+                f.write(cdn.read(SCRIPT))
+            run = subprocess.run([sys.executable, os.path.join(scripts, "check_design_note.py"),
+                                  "note.md"], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+            self.assertIn("install the product-manager skill beside the ux-designer skill",
+                          run.stderr)
 
     def test_repository_run(self):
         repo = Repository(commands=UNAVAILABLE)

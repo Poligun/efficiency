@@ -292,14 +292,23 @@ design note justifies by rule ID is reported as known, with the note's path.
 Report in chat, in the house voice. Open with a verdict paragraph: whether the surface
 holds the guidelines and where the findings concentrate. Then give one row per finding:
 
-| Rule | State | Form factor | Element | Finding | Caught by | Proposed issue |
-|---|---|---|---|---|---|---|
+| Rule | Region | State | Form factor | Element | Finding | Caught by | Proposed issue |
+|---|---|---|---|---|---|---|---|
 
-- State names the state where the finding shows, with the golden's path when one
-  shows it.
-- Caught by is the check's name, such as check `overlap`, or `review` when only this
-  review found it. A defect that review caught and a program could measure is a
-  candidate for a new check; say so.
+Keep the columns and their names as shown, because a grader reads the table. Each row
+holds one rule ID; a defect that breaks two rules takes two rows.
+
+- Region names the screen-map region IDs of the element, in backticks, such as
+  `order-row`. Name the narrowest region that holds the element; a finding on the
+  whole surface names its root region.
+- State names each state where the finding shows by its state-table name in backticks,
+  with the golden's path when one shows it.
+- Form factor names each form factor where it shows, or `all`.
+- Caught by starts with the check's name, such as check `overlap`, or with `review` when
+  only this review found it. When the seam's checks are not yet available, every row
+  reads `review`, and a defect that a check would measure adds the check's name, such as
+  `review; check overlap not built`. A defect that review caught and a program could
+  measure is a candidate for a new check; say so.
 - Proposed issue is a bug for a defect in what exists, or an idea for a restructure or
   for something missing.
 

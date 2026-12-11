@@ -58,15 +58,17 @@ is absent, ask the owner for its value; never guess a path or a command.
 
 A field whose value is `not yet available` names a tool the repository lacks. Before any
 other work, list each such field and the step it blocks, using the table below, and say
-which steps still run. Then do every step that can run. Never write, in chat or in a
-file, that a check, a scan or a suite ran when its command is unavailable; the design
-note's rule self-check lists each such check as not run.
+which steps still run. In review mode, make that statement at the start of the review,
+and repeat the list in the report after its verdict paragraph and before the findings.
+Then do every step that can run. Never write, in chat or in a file, that a check, a scan
+or a suite ran when its command is unavailable; the design note's rule self-check lists
+each such check as not run.
 
 | Unavailable field | Blocked step | What runs instead |
 |---|---|---|
 | Component layer, State tables | the mocks | The states tables in the design note specify each state, and the owner's approval of the note sets the requirements' status. The first task is then a mock task: its PR holds the mocks and goldens, the owner reviews it against the note, and wiring tasks wait for its merge. The returned copy waits in `copy.json` in the design directory. |
 | Screenshot suite, Update goldens | the goldens | Nothing; the note states that no golden exists. |
-| Checks | the measurable rules | The rule self-check lists UX-1 to UX-8 and M3-1 to M3-5 as not run. |
+| Checks | the measurable rules | The rule self-check lists UX-1 to UX-8 and M3-1 to M3-5 as not run. In review mode, the review measures these rules by eye in the goldens. |
 | Copy scan | the scan of the returned copy | Read each returned string against copy.md, and label the copy unscanned. |
 | Workbench, Workbench comments | the comment file | The owner comments in chat; log each comment in the note's owner's notes. |
 | Message catalog | applying the copy | Keep the returned entries in `copy.json` in the design directory. |
@@ -290,16 +292,31 @@ for the judgment rules only, and name the measurable rules the review could not 
 ### 2. Judge
 
 Apply the judgment rules to every state: UX-9, UX-10, UX-11's question of whether the
-surface's structure still fits its regions, UX-12 and, on Material 3, M3-6. Read each
-check's findings, and look in the goldens for measurable defects a check missed, such as
-text drawn over a control. A finding the known-findings file waives is known, not new,
-up to the waived value; a value above the waived value is a new finding. A departure a
-design note justifies by rule ID is reported as known, with the note's path.
+surface's structure still fits its regions, UX-12 and, on Material 3, M3-6.
+
+Read each check's findings, and look in the goldens for measurable defects a check
+missed, such as text drawn over a control. A region with a judgment finding still takes
+this pass; a UX-10 finding on a row does not end the inspection of that row's elements
+for UX-1 to UX-8, and a defect that breaks both takes two table rows.
+
+A region that repeats the selected scope's identity, such as a second copy of the
+selected entity's row, or a header or a chip that names the selected scope beside the
+scope's own control, is a UX-10 finding under UX-10's identity clause in the generic
+guidelines. The selected entity's row in a list of every entity of its scope is data, a
+near miss the clause leaves alone; the finding is the second copy. Cite UX-10 for it, not
+UX-11: UX-11 is the structure pass of design mode, and a review cites it only for the
+surface's structure as a whole, never as the finding about a single region.
+
+A finding the known-findings file waives is known, not new, up to the waived value; a
+value above the waived value is a new finding. A departure a design note justifies by
+rule ID is reported as known, with the note's path.
 
 ### 3. Report
 
-Report in chat, in the house voice. Open with a verdict paragraph: whether the surface
-holds the guidelines and where the findings concentrate. Then give one row per finding:
+Report in chat, in the house voice. The verdict paragraph opens the report: whether the
+surface holds the guidelines and where the findings concentrate. The list of unavailable
+seam fields, each with the step it blocks, follows the verdict and never precedes it.
+Then give one row per finding:
 
 | Rule | Region | State | Form factor | Scheme | Element | Finding | Caught by | Proposed issue |
 |---|---|---|---|---|---|---|---|---|
@@ -311,7 +328,8 @@ Each row holds one rule ID; a defect that breaks two rules takes two rows.
   `order-row`. Name the narrowest region that holds the element; a finding on the
   whole surface names its root region.
 - State names each state where the finding shows by its state-table name in backticks,
-  with the golden's path when one shows it.
+  with the golden's path when one shows it. A finding that shows in every state lists
+  every state-table name; State never reads "every state", "all states" or `all`.
 - Form factor names each form factor where it shows, or `all`.
 - Scheme names each colour scheme where it shows, or `all`.
 - Caught by starts with the check's name, such as check `overlap`, or with `review` when
@@ -323,7 +341,9 @@ Each row holds one rule ID; a defect that breaks two rules takes two rows.
   for something missing.
 
 A finding seen only in the source names in State the states whose goldens render its
-region, followed by `(source)`, and gives the source path in Element. When no state
+region, followed by `(source)`, and gives the source path in Element. When the finding
+applies to every state of the surface, such as a source pattern in every screen module,
+State lists every state-table name in backticks, followed by `(source)`. When no state
 renders the region, State reads `no state`, and the row proposes the state-table row that
 would show it.
 

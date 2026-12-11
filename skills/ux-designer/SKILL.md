@@ -227,10 +227,11 @@ states to look at first. Then read the owner's input:
   colour scheme and the locale. A note applies to its state at its form factor, on its
   surface and in its locale when it records them; a recorded scheme restricts nothing,
   so the note applies in both schemes. A note names its element as the checks do, so a
-  note and a finding that read alike name the same element. The one exception is UX-3's
-  finding on a short collection, which names the collection's parent by its path and
-  ordinal alone; match a note to it on the path, as the design seam reference's element
-  names subsection describes.
+  note and a finding that read alike name the same element. Three findings depart from
+  the rule, as the generic guideline lists them: match a note to UX-3's short-collection
+  finding on the path alone, strip ` (non-text)` from a UX-5 control finding before
+  matching, and read `html` in an M3-3 finding as the document's own scroll bar. The
+  design seam reference's element names subsection describes the three.
 - **Replies.** For each open note, change the design, then edit the note in the file:
   append the reply `{"author": "designer", "date": "<the day's YYYY-MM-DD>", "text":
   "<one line naming the change>"}` and set the status to `addressed` in the same edit.
@@ -391,7 +392,8 @@ backend work, propose one thin issue that points at the screen and names what it
 Show the owner each title and its labels after the coverage line, and file only the
 issues the owner confirms. The report's last line is the question to the owner about
 which of the proposed issues to file, so the owner's answer is the next message; nothing
-follows the question.
+follows the question. When the review proposes no issue, end the report with a sentence
+stating that it proposes none, and ask the owner nothing about filing.
 
 ## Boundaries
 

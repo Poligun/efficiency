@@ -37,7 +37,8 @@ such as requirements, screen map, scope, design seam and design pass, are define
   one locale. The comment file in the design directory stores it with its thread of
   replies. The designer marks an open note addressed with a one-line reply, and only the
   owner closes a note or reopens it. The note names its element as the checks do, so a
-  note and a known-findings row that read alike name the same element. The format is in the product-manager skill's
+  note and a known-findings row that read alike name the same element. The format is in
+  the product-manager skill's
   [references/design-seam.md](../../product-manager/references/design-seam.md).
 - **Known-findings file**: a surface's committed list of check findings that the owner
   has waived, such as a UX-4 excess, each row with its rule ID, state, form factor,

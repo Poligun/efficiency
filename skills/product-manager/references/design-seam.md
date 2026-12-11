@@ -225,11 +225,17 @@ element names, so a note and a known-findings row that read alike name the same 
 The name is the element's selector path, then in quotes its `aria-label`, or else its
 rendered text, or else the value or placeholder a field shows, and then, for the nth
 element of the same path and quote in the state, the ordinal `#n`, counted over every
-element of the state in document order through open shadow trees. The one exception is a
-check's finding on a collection that supplies too few items (UX-3), which names the
-collection's parent by its path and the ordinal of that path, without a quote; a note on
-the same element carries the quote and the ordinal of the full name. Match such a note to
-the finding on the path, and confirm the element in the frame.
+element of the state in document order through open shadow trees. Three findings depart
+from the rule, as the generic guideline lists them:
+
+- UX-3's finding on a collection that supplies too few items names the collection's
+  parent by its path and the ordinal of that path, without a quote, while a note on the
+  same element carries the full name. Match such a note to the finding on the path, and
+  confirm the element in the frame.
+- UX-5's finding on a control appends ` (non-text)` to the control's name. Strip the
+  suffix before matching a note to it.
+- M3-3's finding named `html` is the document's own scroll bar, not an element a note
+  names.
 
 #### Keeping the file
 

@@ -86,7 +86,9 @@ The check skips four kinds of element before it hit-tests:
 
 A native control hidden in the visually hidden pattern, as a slider hides its range input
 inside its thumb, is measured through its nearest drawn ancestor, the element that takes
-its pointer, and the finding names that element. A target that the viewport or its scroll
+its pointer, and the finding names that element. The check skips such a control when that
+ancestor is itself a control, which the check measures in its own right, as UX-5 states. A
+target that the viewport or its scroll
 containers hide entirely is unmeasured: the check scrolls nothing, because scrolling would
 change the state it measures, and it reports the target with the value 0.
 

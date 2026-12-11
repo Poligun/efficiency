@@ -99,12 +99,15 @@ entries, so the finding leaves every other defect's judgment list, and a later -
 of one of them names no open entry and exits 2. --reject N or N:D2 removes the entry.
 Once a finding has no entry left in its tier, the scorer offers it to its next-ranked
 match, in the order of matching step 2 and without the defects already rejected for it:
-that match is credited when it is the only one in its tier and cites the finding's rule,
-as in step 3, and otherwise opens new `needs judgment` entries, marked as coming after the
+that match is credited when it is the only one in its tier and the finding cites its
+rule, as in step 3, and otherwise opens new `needs judgment` entries, marked as coming after the
 rejection. A finding falls through each rejected match in turn and joins the unmatched
-findings only when no match remains. Rejections apply in the order given. Every --accept
-applies before any --reject, except one that names an entry a later rejection opens,
-which applies once that entry is open. --settled rejects every entry still open, lets
+findings only when no match remains. Rejections apply in the order given, while accepts
+wait: every --accept applies before any --reject, except one that names an entry a later
+rejection opens, which applies once that entry is open. An accept for a finding that is
+also rejected must name its defect, as --accept N:D, because a bare N would close the
+finding before its rejections apply. An accept cannot name an entry that only --settled
+would open, since accepts and rejections all apply before --settled starts. --settled rejects every entry still open, lets
 each finding fall to its next match, and repeats until no entry is open, so each defect
 reads check, review or missed; it reaches the state that rejecting each open entry by
 hand reaches. An index or defect that names no open entry, once every rejection has
@@ -603,6 +606,10 @@ def score(
             del open_entries[index]
         return waiting
 
+    rejected_findings = {index for index, _ in reject or []}
+    for index, defect in accept or []:
+        if defect is None and index in rejected_findings:
+            raise InputError(f"--accept {index}: finding {index} is also rejected; name the defect, as {index}:D")
     # Accepts apply first; an accept that names an entry a rejection opens later applies once it is open.
     pending = apply_accepts(list(accept or []), final=False)
     for index, defect in reject or []:

@@ -529,6 +529,16 @@ class FallThroughTests(unittest.TestCase):
         self.assertEqual(outcome(result, "D2")["accepted"], [1])
         self.assertEqual(outcome(result, "D5")["outcome"], "missed")
 
+    def test_a_bare_accept_of_a_rejected_finding_must_name_its_defect(self):
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, accept=[(1, None)], reject=[(1, "D3")])
+        result = run_judged(ON_ROW, accept=[(1, "d2")], reject=[(1, "D3")])
+        self.assertEqual(outcome(result, "D2")["accepted"], [1])
+
+    def test_an_accept_cannot_name_an_entry_only_settled_would_open(self):
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, accept=[(1, "D2")], settled=True)
+
     def test_a_defect_the_finding_has_not_reached_cannot_be_rejected(self):
         with self.assertRaises(sr.InputError):
             run_judged(ON_ROW, reject=[(1, "D5")])

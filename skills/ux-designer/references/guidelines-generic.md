@@ -45,7 +45,7 @@ The name has the form `path "text" #n`, and a part with nothing to show is left 
 - The path is the element's selector, `tag#id.class`: its local name, its id unless the id
   is generated, and its first class that is not generated. An element inside a shadow tree
   is prefixed by the selectors of its shadow hosts, outermost first, joined with ` >> `, as
-  in `x-panel >> button`.
+  in `app-sidebar >> button`.
 - An id or class is generated when a framework or a styling library derives it from the tree
   or the styles, so it changes when the code around it changes. An app's checks use these
   defaults: an id is generated when it contains a digit, `:`, `«` or `»`, or starts with
@@ -74,7 +74,7 @@ Three findings depart from the rule, each as its rule defines:
 
 - UX-3's finding on a short collection names the element that holds the items by its path
   alone, with the ordinal of that path among the state's elements, as in
-  `div.MuiBox-root #4`, because the holder's text is the items' data and changes from
+  `ul.result-list #2`, because the holder's text is the items' data and changes from
   fixture to fixture.
 - UX-5's finding on a control appends ` (non-text)` to the control's name.
 - M3-3's finding on the document's own scroll bar names `html`.
@@ -579,8 +579,8 @@ zero opacity, or has a transform or `scale` that takes an axis to zero, as a foc
 underline waits at `scaleX(0)`. Each visual's colour is composited as above against what
 lies behind it, and the best of them needs 3:1. A control with no visual the check can
 measure, or with visuals only over a picture, is unmeasured. A control that a picture
-inside it identifies, as a thumbnail identifies the button that opens a post, has nothing
-the check measures and takes no finding. A native control hidden in the visually hidden
+inside it identifies, such as a thumbnail button, has nothing the check measures and takes
+no finding. A native control hidden in the visually hidden
 pattern UX-1 describes, as a slider hides its range input inside its thumb, is measured
 through its nearest drawn ancestor, the element that takes its pointer, and skipped where
 that ancestor is a control measured in its own right.
@@ -597,16 +597,15 @@ The check skips text and controls that no user can see or reach as the state sta
   it, such as a menu the dialog opens, is measured, and the content of a lower modal is
   covered.
 
-Each finding cites UX-5 and names the element that holds the text, or the field, in the form
-[Rule IDs and enforcement](#rule-ids-and-enforcement) defines. A finding on a control ends
-its name with ` (non-text)`, after success criterion 1.4.11, Non-text Contrast, so it stays
-apart from a finding on the text the same element shows, as in
-`button.close "Close" (non-text)`. The finding states both colours, the ratio and the
-threshold. Its measured
-value is the ratio's shortfall below its threshold in hundredths, rounded up, so a ratio of
-4.12:1 against 4.5:1 gives 38; an unmeasured finding has the value 0, and its waiver row
-records the designer's judgment. A UX-5 waiver row names the element, and a scheme when the
-finding shows in one scheme only.
+Each finding cites UX-5 and names the element that holds the text, or the field, in the
+form [Rule IDs and enforcement](#rule-ids-and-enforcement) defines. A finding on a control
+ends its name with ` (non-text)`, after success criterion 1.4.11, Non-text Contrast, so it
+stays apart from a finding on the text the same element shows, as in
+`button.zoom-in "Zoom in" (non-text)`. The finding states both colours, the ratio and the
+threshold. Its measured value is the ratio's shortfall below its threshold in hundredths,
+rounded up, so a ratio of 4.12:1 against 4.5:1 gives 38; an unmeasured finding has the
+value 0, and its waiver row records the designer's judgment. A UX-5 waiver row names the
+element, and a scheme when the finding shows in one scheme only.
 
 A reviewer leaves these near misses alone:
 

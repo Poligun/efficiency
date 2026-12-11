@@ -29,17 +29,15 @@ such as requirements, screen map, scope, design seam and design pass, are define
 - **Server-supplied copy**: text a server writes for the product that the screen renders
   as data, outside the catalog, such as a job's description. The state table declares it
   (instaload's field is `serverCopy`), and UX-3 and UX-4 count it as copy, never as user
-  data. As of 2026-12-10 instaload's inventory counts catalog messages only, so only its
-  UX-3 check counts this copy.
+  data.
 - **Placeholder**: a catalog message whose id the designer declares, following copy.md's
   `screen.part.name.kind` convention, and whose text the copy sub-session writes.
 - **Workbench comment**: a note the owner attaches to one element of one state at one
   form factor in the workbench, and, when the note records them, on one surface and in
   one locale. The comment file in the design directory stores it with its thread of
   replies. The designer marks an open note addressed with a one-line reply, and only the
-  owner closes a note or reopens it. The note names its element as the checks do, except
-  that, as of 2026-12-10, its quote and its ordinal can differ from a check's name for
-  the same element. The format is in the product-manager skill's
+  owner closes a note or reopens it. The note names its element as the checks do, so a
+  note and a known-findings row that read alike name the same element. The format is in the product-manager skill's
   [references/design-seam.md](../../product-manager/references/design-seam.md).
 - **Known-findings file**: a surface's committed list of check findings that the owner
   has waived, such as a UX-4 excess, each row with its rule ID, state, form factor,

@@ -180,9 +180,7 @@ path:
 - Give every collection at least three items, so a sentence repeated per item reaches
   the repetition check (UX-3).
 - Declare in the state table the server-supplied copy the fixtures render, such as a
-  job's description, so UX-3 and UX-4 count it as copy rather than user data. As of
-  2026-12-10 instaload's inventory counts catalog messages only, so only UX-3 counts it
-  there.
+  job's description, so UX-3 and UX-4 count it as copy rather than user data.
 
 ### 5. Delegate the copy
 
@@ -228,11 +226,11 @@ states to look at first. Then read the owner's input:
   text, a status and a thread of replies; the overlay also records the surface, the
   colour scheme and the locale. A note applies to its state at its form factor, on its
   surface and in its locale when it records them; a recorded scheme restricts nothing,
-  so the note applies in both schemes. As of 2026-12-10, a note's element name can
-  differ from a check's name for the same element in its quote and in its ordinal, as
-  the design seam reference's element names subsection describes. Match a note to a
-  finding on the selector path, the part of the name before the quote, then compare the
-  quote and the ordinal, and confirm the element in the frame.
+  so the note applies in both schemes. A note names its element as the checks do, so a
+  note and a finding that read alike name the same element. The one exception is UX-3's
+  finding on a short collection, which names the collection's parent by its path and
+  ordinal alone; match a note to it on the path, as the design seam reference's element
+  names subsection describes.
 - **Replies.** For each open note, change the design, then edit the note in the file:
   append the reply `{"author": "designer", "date": "<the day's YYYY-MM-DD>", "text":
   "<one line naming the change>"}` and set the status to `addressed` in the same edit.

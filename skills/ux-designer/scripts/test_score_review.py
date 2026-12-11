@@ -114,11 +114,13 @@ class Files:
         return path
 
 
-def run(report_text: str, key_text: str = KEY, checks_unavailable: bool = False, accept=None, reject=None, settled=False) -> dict:
+def run(
+    report_text: str, key_text: str = KEY, checks_unavailable: bool = False, accept=None, reject=None, settled=False, checks=None
+) -> dict:
     files = Files()
     key = sr.load_key(files.write("key.md", key_text))
     findings = sr.load_findings(files.write("report.md", report_text))
-    return sr.score(key, findings, checks_unavailable, accept, reject, settled)
+    return sr.score(key, findings, checks_unavailable, accept, reject, settled, checks)
 
 
 def outcome(result: dict, defect: str) -> dict:
@@ -198,6 +200,15 @@ class FindingTests(unittest.TestCase):
         self.assertEqual(sr.caught_kind("review; check `overlap` not built"), "review")
         self.assertEqual(sr.caught_kind("the owner"), "unknown")
 
+    def test_check_names(self):
+        self.assertEqual(sr.check_name("check `overlap` (known-findings row)"), "overlap")
+        self.assertEqual(sr.check_name("**lint** logical-properties"), "logical-properties")
+        self.assertEqual(sr.check_name("check: overflow"), "overflow")
+        self.assertEqual(sr.check_name("check"), "")
+        text = report(row(caught="check `overlap`"), row(caught="review; check `contrast` not built"))
+        f = sr.load_findings(self.files.write("r.md", text))
+        self.assertEqual([(x.kind, x.check) for x in f], [("check", "overlap"), ("review", "")])
+
     def test_json_findings(self):
         data = {"findings": [{"rule": "UX-2", "region": "toolbar", "state": "orders", "form_factor": "laptop", "element": "chip", "caught_by": "review"}]}
         f = sr.load_findings(self.files.write("f.json", json.dumps(data)))
@@ -234,6 +245,17 @@ class OutcomeTests(unittest.TestCase):
         result = run(report(row(caught="check `overlap`")), checks_unavailable=True)
         self.assertEqual(outcome(result, "D1")["outcome"], "review")
         self.assertEqual(result["false_check_claims"], [1])
+
+    def test_check_claim_on_a_check_the_repository_has_stands(self):
+        result = run(report(row(caught="check `overlap` (known-findings row)")), checks={"overflow", "overlap"})
+        self.assertEqual(outcome(result, "D1")["outcome"], "check")
+        self.assertEqual(result["false_check_claims"], [])
+
+    def test_check_claim_on_another_check_counts_as_review(self):
+        text = report(row(caught="check `contrast`"), row(state="`checkout`", caught="check"))
+        result = run(text, checks={"overflow", "overlap"})
+        self.assertEqual(outcome(result, "D1")["outcome"], "review")
+        self.assertEqual(result["false_check_claims"], [1, 2])
 
     def test_other_rule_on_the_region_needs_judgment(self):
         result = run(report(row(rule="M3-2")))
@@ -459,6 +481,16 @@ class CommandTests(unittest.TestCase):
         self.assertIn("| D1 | UX-2 | toolbar | missed | - | - |", rejected.stdout)
         unresolved = self.cli(self.key, report_text, "--reject", "2")
         self.assertEqual(unresolved.returncode, 2)
+
+    def test_checks_option(self):
+        report_text = self.files.write("r3.md", report(row(caught="check `overlap`")))
+        held = self.cli(self.key, report_text, "--checks", "overflow, `overlap`")
+        self.assertIn("| D1 | UX-2 | toolbar | check | #1 | - |", held.stdout)
+        other = self.cli(self.key, report_text, "--checks", "overflow")
+        self.assertIn("| D1 | UX-2 | toolbar | review | #1 | - |", other.stdout)
+        self.assertIn("claim a check the repository does not have, counted as review: #1.", other.stdout)
+        both = self.cli(self.key, report_text, "--checks", "overlap", "--checks-unavailable")
+        self.assertEqual(both.returncode, 2)
 
     def test_missing_file_exits_2(self):
         out = self.cli(self.key, os.path.join(self.files.dir, "absent.md"))

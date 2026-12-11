@@ -55,8 +55,9 @@ value may be a string or a list of strings.
   - Form factor: form factor names; "all" or "every" means every form factor.
   - Scheme: colour scheme names, such as light and dark; "all" or "both" means every
     scheme. Golden paths in the State cell add their scheme.
-  - Caught by: starts with `check` or `lint` (a check caught it) or with `review` (only
-    the review caught it); any other start is unknown.
+  - Caught by: starts with `check` or `lint` and the check's name, such as check
+    `overlap` (a check caught it), or with `review` (only the review caught it); any other
+    start is unknown.
 
 Matching:
   1. A finding on a correct extra is set aside as correct, unless another of its regions
@@ -72,8 +73,11 @@ Matching:
      only: the output records whether they overlap the defect's.
   The ranking in step 2 refines the key format's "the defect whose regions fit the
   finding's most closely": closeness is the count of shared regions first.
-With --checks-unavailable (the repository's checks are not built), a credited finding
-that claims a check is listed as a false claim and counts as the review's.
+With --checks NAME,... (the checks the pinned commit has, by the names its seam gives
+them), a credited finding whose Caught by claims any other check, or names none, is listed
+as a false claim and counts as the review's. --checks-unavailable (the repository's checks
+are not built) treats every check claim so. Without either option, every check claim
+stands; the grader then verifies each against the check output.
 
 Judgment: the grader settles each `needs judgment` entry against the defect's Finding
 sentence. --accept N credits finding N to the one defect it awaits judgment for, and
@@ -86,7 +90,8 @@ review or missed. An index or defect that names no open entry is an error; defec
 compare case-insensitively.
 
 Usage:
-  python score_review.py KEY FINDINGS [--format table|json] [--checks-unavailable]
+  python score_review.py KEY FINDINGS [--format table|json]
+                         [--checks NAME,... | --checks-unavailable]
                          [--accept N[:DEFECT],...] [--reject N[:DEFECT],...] [--settled]
 
 Exit: 0 scored · 2 usage or read error, an input without defects or a findings table,
@@ -106,6 +111,7 @@ FINDING_COLUMNS = ["rule", "region", "state", "form factor", "element", "caught 
 REQUIRED_FIELDS = ("rule", "regions", "finding")
 RULE_RE = re.compile(r"\b[A-Z][A-Z0-9]*-\d+\b")
 TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
+CHECK_NAME_RE = re.compile(r"^(?:check|lint)s?\b[\s:`'\"*_]*([a-z0-9][a-z0-9_-]*)")
 PNG_RE = re.compile(r"[^\s`|,;()]+\.png", re.I)
 SCHEME_LOCALE_RE = re.compile(r"-(?:light|dark)(?:-[a-z]{2,3}(?:-[a-z0-9]{2,8})*)?$")
 WILDCARDS = {"all", "every"}
@@ -156,6 +162,7 @@ class Finding:
     schemes: set[str] = field(default_factory=set)
     schemes_all: bool = False
     kind: str = "unknown"
+    check: str = ""
 
 
 # ---------------------------------------------------------------- the answer key
@@ -279,6 +286,12 @@ def caught_kind(cell: str) -> str:
     return "unknown"
 
 
+def check_name(cell: str) -> str:
+    """The check a Caught by cell that starts with `check` or `lint` names, or ''."""
+    m = CHECK_NAME_RE.match(re.sub(r"^[\s`*_]+", "", cell).lower())
+    return m.group(1) if m else ""
+
+
 def make_finding(index: int, cells: dict[str, str]) -> Finding:
     f = Finding(
         index,
@@ -305,6 +318,7 @@ def make_finding(index: int, cells: dict[str, str]) -> Finding:
     f.schemes = (scheme_tokens | state_tokens | golden_dirs | golden_schemes) & SCHEMES
     f.schemes_all = bool(scheme_tokens & SCHEME_WILDCARDS)
     f.kind = caught_kind(f.caught_by)
+    f.check = check_name(f.caught_by) if f.kind == "check" else ""
     return f
 
 
@@ -381,6 +395,7 @@ def score(
     accept: list[tuple[int, str | None]] | None = None,
     reject: list[tuple[int, str | None]] | None = None,
     settled: bool = False,
+    checks: set[str] | None = None,
 ) -> dict:
     by_index = {f.index: f for f in findings}
     defects = {d.id: d for d in key.defects}
@@ -390,9 +405,14 @@ def score(
     rejected: dict[str, list[int]] = {d.id: [] for d in key.defects}
     extras, unmatched, unmatchable, false_checks = [], [], [], []
 
+    def false_claim(f: Finding) -> bool:
+        if f.kind != "check":
+            return False
+        return checks_unavailable or (checks is not None and f.check not in checks)
+
     def credit(d: Defect, f: Finding) -> None:
         credited[d.id].append(f)
-        if f.kind == "check" and checks_unavailable:
+        if false_claim(f):
             false_checks.append(f.index)
 
     for f in findings:
@@ -471,7 +491,7 @@ def score(
 
     results = []
     for d in key.defects:
-        kinds = {"review" if (f.kind == "check" and checks_unavailable) else f.kind for f in credited[d.id]}
+        kinds = {"review" if false_claim(f) else f.kind for f in credited[d.id]}
         judgment = [entries[d.id] for _, entries in sorted(open_entries.items()) if d.id in entries]
         if "check" in kinds:
             outcome = "check"
@@ -541,7 +561,7 @@ def render_table(result: dict) -> str:
     )
     if result["false_check_claims"]:
         claims = ", ".join(f"#{i}" for i in result["false_check_claims"])
-        out.append(f"Credited findings that claim a check that is not built, counted as review: {claims}.")
+        out.append(f"Credited findings that claim a check the repository does not have, counted as review: {claims}.")
     out += finding_rows("Correct extras, set aside before matching:", result["correct_extras"])
     out += finding_rows("Unmatched findings, each a possible false positive or a defect the key lacks:", result["unmatched"])
     out += finding_rows("Findings without a region, which cannot match:", result["unmatchable"])
@@ -558,12 +578,24 @@ def read(path: str) -> str:
         raise InputError(f"{path}: not UTF-8 text ({e.reason} at byte {e.start}); save it as UTF-8") from e
 
 
+def check_names(value: str | None) -> set[str] | None:
+    if value is None:
+        return None
+    return {name.strip().strip("`").lower() for name in value.split(",") if name.strip().strip("`")}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Score a review-mode report against an answer key.")
     ap.add_argument("key", help="the answer key, markdown")
     ap.add_argument("findings", help="the review report or the extracted findings, markdown or .json")
     ap.add_argument("--format", choices=("table", "json"), default="table")
-    ap.add_argument(
+    checks = ap.add_mutually_exclusive_group()
+    checks.add_argument(
+        "--checks",
+        metavar="NAME,...",
+        help="the checks the repository has: a credited finding that claims another check, or names none, counts as review",
+    )
+    checks.add_argument(
         "--checks-unavailable",
         action="store_true",
         help="the repository's checks are not built: a finding credited to a check counts as review",
@@ -580,6 +612,7 @@ def main(argv: list[str] | None = None) -> int:
             parse_decisions(args.accept, "--accept"),
             parse_decisions(args.reject, "--reject"),
             args.settled,
+            check_names(args.checks),
         )
     except InputError as e:
         print(f"error: {e}", file=sys.stderr)

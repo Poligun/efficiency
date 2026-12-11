@@ -213,3 +213,38 @@ typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript", 
 typescript.deps(version_from = "//typescript:package.json")
 use_repo(typescript, "npm_typescript")
 {{/if}}
+{{#if catalog}}
+
+# skylib's diff_test holds each message catalog to its extraction
+# (tools/typescript/catalog.bzl says why it, rather than aspect_bazel_lib's).
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+{{/if}}
+{{#if screenshots}}
+
+# The screenshot suites' browser (docs/conventions/typescript.md, TS-13):
+# Playwright's own build of Chromium's headless shell for the playwright
+# version in typescript/package.json, from the CDN Playwright's installer
+# reads, with the digest checked here. The revision is the one
+# playwright-core's browsers.json names for that release (1.65.2:
+# 159.0.8154.6); playwright and this archive are a pinned set
+# (docs/conventions/dependencies.md). //tools/chromium selects the archive
+# by host. Windows x64 is the one pinned host; another joins with its own
+# archive, config_setting and alias branches.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "chromium_headless_shell_win64",
+    build_file_content = """
+exports_files(["chrome-headless-shell.exe"], visibility = ["//visibility:public"])
+
+filegroup(
+    name = "files",
+    srcs = glob(["**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+    sha256 = "5db6a6948e6d1299ea3bc87c420d467bf343feae186a316921c930ce02056af5",
+    strip_prefix = "chrome-headless-shell-win64",
+    urls = ["https://cdn.playwright.dev/builds/cft/159.0.8154.6/win64/chrome-headless-shell-win64.zip"],
+)
+{{/if}}

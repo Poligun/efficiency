@@ -18,12 +18,34 @@
   // so this one is written as one, over the specifier as the importing
   // file spells it: any number of "../" then "proto/".
   "ignoreUnresolved": ["vitest_setup.ts", "\\.\\./proto/.*_pb\\.js$"],
+{{#if !screenshots}}
   "vite": {
     "config": ["web/vite.config.ts", "tools/vite.config.ts"],
   },
   "vitest": {
     "config": ["web/vite.config.ts", "tools/vite.config.ts"],
   },
+{{/if}}
+{{#if screenshots}}
+  // An app's browser project (vitest.browser.config.ts) is a Vitest config
+  // like the others, and it is what imports the screenshot tooling's Node
+  // side.
+  "vite": {
+    "config": [
+      "web/vite.config.ts",
+      "tools/vite.config.ts",
+      "screenshots/vite.config.ts",
+    ],
+  },
+  "vitest": {
+    "config": [
+      "web/vite.config.ts",
+      "web/vitest.browser.config.ts",
+      "tools/vite.config.ts",
+      "screenshots/vite.config.ts",
+    ],
+  },
+{{/if}}
   // Only Bazel targets consume these: rules_lint's report formatter resolves
   // chalk, eslint-plugin-import-x resolves the parser by name, and the
   // ts_proto_library rule runs protoc-gen-es.
@@ -31,5 +53,20 @@
     "chalk",
     "@typescript-eslint/parser",
     "@bufbuild/protoc-gen-es",
+    // FormatJS's command line runs only as the message catalog's
+    // extraction, a Bazel action; no source imports it.
+    "@formatjs/cli",
+    // The Playwright provider's peer, which no source imports.
+    "playwright",
+{{#if !screenshots}}
+    // The screenshot feature's provider, in the manifest because one
+    // lockfile serves every feature combination; nothing here imports it.
+    "@vitest/browser-playwright",
+{{/if}}
+{{#if !catalog}}
+    // The message catalog's runtime, in the manifest because one lockfile
+    // serves every feature combination; nothing here imports it.
+    "react-intl",
+{{/if}}
   ],
 }

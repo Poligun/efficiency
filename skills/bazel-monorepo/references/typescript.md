@@ -17,11 +17,18 @@ typescript/
   eslint.config.js, prettier.config.js, knip.jsonc
   tools/                 programs the Bazel wrappers run: the Vitest launcher, the format check
   proto/                 ts_proto_library targets mirroring proto/, generated code only
+  screenshots/           the shared screenshot harness and browser project (TS-11), sizes/ beside it
   web/                   one app per directory
     BUILD.bazel, tsconfig.json, vite.config.ts, index.html, main.tsx
     app.tsx, app_test.tsx, vitest_setup.ts
+    vitest.browser.config.ts   the app's browser project, with screenshot suites
     <screen>/            a subpackage per screen, each with its own BUILD file
+    lang/                the committed message catalog and its provider (TS-14)
+    screenshots/         the app's state tables, suites and goldens (TS-11, TS-12)
 ```
+
+The `screenshots/` and `lang/` entries exist only in a repository that
+uses the screenshot suite and the message catalog.
 
 - One `ts_library` per directory, each with its own BUILD file. No
   `src/`. An app's root directory holds `index.html`, the entry point,
@@ -177,7 +184,7 @@ and what to do, never a class name, a status code or a command.
 
 **Applies when.** The app shows copy to people. A tool or an internal
 page may skip the catalog; it may not put literals in JSX once a catalog
-exists.
+exists. TS-14 and TS-15 are the mechanism.
 
 ## TS-10. The gates are the same commands as for every language
 
@@ -188,3 +195,218 @@ exists.
   CSS and HTML through Prettier. `bazel build --config=eslint //...` lints
   the whole tree at once.
 - `bazel run //:coverage_gate` counts TypeScript lines like the others.
+- Where the features exist, `bazel test //...` also fails on a capture
+  that differs from its golden on a host with a pinned browser (TS-11) and
+  on a committed catalog that differs from its extraction (TS-14).
+
+## TS-11. A surface's states are a table, and a screenshot suite captures every row
+
+A surface (a screen, a page, a popup) declares its states in
+`<surface>_states.tsx`, which exports `SURFACE`: the states, each with a
+name, a render function that takes the locale, a locator that is visible
+once the state has settled and optional steps before the capture; and
+the form factors, colour schemes and locales the surface supports. The
+suite beside it, `<surface>_screenshots_test.tsx`, passes the table to
+`screenshotSuite`. The table imports the harness for types only, so a
+tool that shows every state can read it without running Vitest.
+
+```python
+load("//tools/typescript:defs.bzl", "screenshot_test")
+
+screenshot_test(
+    name = "screenshots",
+    srcs = ["greeting_screenshots_test.tsx", "greeting_states.tsx"],
+    config = "//typescript/web:vitest_browser_config",
+    goldens = glob(["__screenshots__/**"], allow_empty = True),
+    tsconfig = "//typescript/web:tsconfig",
+    deps = ["//typescript/screenshots", "//typescript/web", ...],
+)
+```
+
+- `screenshot_test` yields `<name>`, the comparison, and `<name>_update`,
+  the target `bazel run` uses to write the host's goldens into the source
+  tree, plus the same `_types`, `_eslint_test` and `_format_test` as
+  `ts_test`. Both run the Vitest launcher with the app's browser project,
+  `vitest.browser.config.ts`, which applies the shared `screenshotConfig`
+  from `typescript/screenshots/` to the app's own `vite.config.ts`.
+- The suite runs in Vitest's browser mode with the Playwright provider.
+  One test covers one state at one form factor, scheme and locale: it
+  sizes the viewport, emulates the scheme, switches animations,
+  transitions and the caret off, waits for the settled locator, the
+  images, the fonts and every running animation, then compares the frame
+  with its golden through pixelmatch at threshold 0 and no mismatched
+  pixels allowed.
+- The form factors are one viewport per Material 3 window size class, in
+  CSS pixels at device scale factor 1: phone 412×915, tablet 820×1180,
+  laptop 1512×982, desktop 1920×1080 and wide 2560×1440. They live in
+  `typescript/screenshots/sizes/`, a package that imports nothing. A
+  surface that no class describes, such as a popup of a fixed size, names
+  a fixed size of its own, which takes the form factor's place in the
+  golden's path.
+- The comparison runs with Vitest's CI semantics, so a missing golden
+  fails instead of being written: goldens enter the tree only through the
+  update target. A mismatch leaves the actual image, the diff and a copy
+  of the golden side by side under the test's undeclared outputs, laid
+  out as the goldens are.
+- An update that ran every suite file and passed also removes the host's
+  goldens no state names. A filtered, failed or interrupted update
+  removes nothing.
+- A change that moves pixels regenerates the goldens in the same change,
+  and its description says which goldens changed and why.
+
+**Why.** The table is the specification of the surface's states and its
+regression test at once, and an exact comparison catches the one-pixel
+shift that a tolerance would absorb. A reviewer reads the change through
+the image diff the hosting platform renders.
+
+**Rejected.** Playwright's own test runner: a second runner beside
+Vitest, outside the app's Vite configuration. A comparison tolerance
+above zero: it hides exactly the small shifts the suite exists to catch.
+Markup snapshots under jsdom: they carry no layout.
+
+**Applies when.** An app has a surface whose layout matters to a person,
+and a host with a pinned browser (TS-13) can gate it.
+
+## TS-12. Goldens live per platform, form factor, scheme and locale
+
+A golden's path beside its suite is
+`__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png`.
+The platform is `windows`, `macos`, or Node's name for any other host.
+Every combination of one state shares one file name, so a directory holds
+the whole surface at one setting, and two settings of a state compare as
+two files of the same name. A state, form factor or locale name uses
+letters, digits and `_`, joined by single hyphens, because Vitest rewrites
+other characters and folds repeated hyphens without a word; the harness
+throws on any other name and on a table that names one golden twice.
+
+Fonts rasterize differently on each operating system, so each host keeps
+its own set. The set of the gating host gates every merge through
+`bazel test //...`; as of 2026-12-10 that host is Windows x64, the one
+host with a pinned browser. A macOS set may be committed beside it; it is
+compared and regenerated only on a Mac and never gates a merge.
+
+**Rejected.** The state, scheme and locale joined into the file name
+under `<platform>/<form-factor>/`: the name of one state then changes
+with every setting, and one directory mixes settings. Vitest's default
+path, which buries the browser and the platform in the file name and
+groups nothing by size.
+
+**Applies when.** TS-11 applies.
+
+## TS-13. The suite's browser is a pinned archive, and other hosts skip the suite
+
+`MODULE.bazel` pins Playwright's build of Chromium's headless shell as an
+`http_archive` with its digest: the revision that playwright-core's
+`browsers.json` names for the `playwright` version in `package.json`.
+`tools/chromium/` selects the archive by host, the suite launches the
+binary by its runfiles path, and Playwright's own browser download never
+runs. `screenshot_test` declares `target_compatible_with` from
+`tools/chromium:defs.bzl`, so on a host without an archive
+`bazel test //...` skips the suite with Bazel's incompatible-target note
+(testing.md TE-1). Adding a host means an archive, a `config_setting` and
+a branch in each select.
+
+The browser project pins the rest of what a pixel depends on: software
+raster with one colour profile and no LCD text, device scale factor 1, a
+window that holds the largest form factor unscaled, the UTC time zone and
+the `en-US` browser locale. Its server listens on a free port of
+127.0.0.1, strictly, so suites that Bazel runs in parallel never share a
+server and nothing listens on a wildcard address.
+
+`playwright` and the archive's revision are a pinned set
+(dependencies.md DE-3), and so are the Vitest packages.
+
+**Why.** A browser that changes under the suite changes every golden.
+Playwright's installer downloads into a per-user cache outside Bazel's
+view, with no digest the repository checks.
+
+**Rejected.** `playwright install` at test time: a network fetch inside
+a test, unpinned. The machine's own Chrome: its version moves with the
+machine's updates.
+
+**Applies when.** TS-11 applies. As of 2026-12-10 the package pins
+Windows x64 only; Linux and macOS hosts skip the suite until an archive
+for them is added.
+
+## TS-14. The catalog is extracted in the sandbox, and a test holds it to the committed file
+
+An app's English catalog, `en.json` in its `lang/` package, is what the
+FormatJS command line extracts from the app's message declarations in
+its `simple` format: id to text, ids sorted. It is committed.
+`messages_catalog` in `tools/typescript/catalog.bzl` declares the three
+targets:
+
+```python
+load("//tools/typescript:catalog.bzl", "messages_catalog")
+
+messages_catalog(
+    name = "messages",
+    srcs = ["//typescript/web", "//typescript/web/greeting"],
+    catalog = "en.json",
+)
+```
+
+- `messages_extracted` runs the extraction as a Bazel action over the
+  sources of the `ts_library` targets in `srcs`, so it reads exactly the
+  files those targets own. Every library that declares copy the app shows
+  is in the list.
+- `bazel run //typescript/web/lang:messages` writes the extraction over
+  `en.json`.
+- `messages_test` fails when the committed file differs from the
+  extraction, and its message names the run command.
+
+The `lang/` package also holds the provider that the entry point, the
+tests and the screenshot states render under. Every other locale's
+catalog is translated from `en.json`.
+
+**Why.** The catalog is the input of translation and of any copy review,
+so it is a file a reviewer reads in the change that alters the copy. A
+test keeps it from drifting from the code.
+
+**Rejected.** A script that extracts over the working tree: it reads
+files no target owns and gates nothing. A catalog generated at build time
+and never committed: a copy change then shows no reviewable diff, and a
+translator has no file to start from. aspect_bazel_lib's own diff test
+for `write_source_files`: as of version 2.22.5 its Windows script reads
+the comparison's exit status before the comparison runs, so it passes
+whatever the files hold. skylib's `diff_test` compares instead.
+
+**Applies when.** TS-9 applies: the app shows copy to people.
+
+## TS-15. A message id names its screen, part, name and kind
+
+Messages are declared with react-intl's `defineMessages` beside the code
+that shows them. Each carries an explicit `id`, the English
+`defaultMessage` and a `description` for the translator, and the type
+parameter declares each message's arguments, so a missing argument fails
+the type check:
+
+```tsx
+const messages = defineMessages<{ title: { name: string } }>({
+  title: {
+    id: "web.greeting.title.heading",
+    defaultMessage: "Hello, {name}!",
+    description: "The page's heading, greeting the person by name.",
+  },
+});
+```
+
+The id has at least four dot-separated camelCase segments,
+`screen.part.name.kind`. The last segment is the component kind the text
+fills (`button`, `heading`, `snackbar`, `dialogTitle` and the rest), as
+the copy rules of this collection's ux-designer skill list them, where
+each kind carries its length and punctuation limits. An id with fewer
+than four segments has no kind.
+
+**Why.** The `simple` format keeps the id and the text and drops the
+description, so a kind in the id reaches the catalog and every check that
+reads it. The id appears at each call site, so a heading whose id ends in
+`button` shows in review. A change of kind changes the id and drops the
+message's translations; accepted, since the kind's length budget changes
+too.
+
+**Rejected.** Generated ids: a content hash changes with every edit of
+the text and drops the translations. The kind in the description: the
+extraction drops it.
+
+**Applies when.** TS-14 applies.

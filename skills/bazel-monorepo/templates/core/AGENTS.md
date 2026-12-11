@@ -97,6 +97,20 @@ disagree, the document wins.
   `bazel run -- @pnpm//:pnpm --dir $PWD/typescript add --save-dev --save-exact <pkg>@<version>`.
 - `bazel run //typescript/web:app_dev` serves the app;
   `bazel run //typescript:knip` finds dead exports and unused dependencies.
+{{#if screenshots}}
+- A surface's states are rows of `<surface>_states.tsx`, and
+  `screenshot_test` compares each row with its golden under
+  `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png`.
+  A change that moves pixels runs the suite's `<name>_update` target and
+  commits the goldens in the same change. The suite runs only on a host
+  `tools/chromium` pins a browser for and is skipped elsewhere.
+{{/if}}
+{{#if catalog}}
+- Every string a screen shows is a `defineMessages` entry with an id
+  `screen.part.name.kind`. After a copy change,
+  `bazel run //typescript/web/lang:messages` rewrites `en.json`, and the
+  catalog's test fails until it does.
+{{/if}}
 {{/if}}
 {{#if proto}}
 
@@ -167,4 +181,12 @@ the change that adds it says why nothing already present sufficed.
 {{#if typescript}}
     bazel run //typescript/web:app_dev  # the dev server
     bazel run //typescript:knip         # dead exports and unused npm dependencies
+{{/if}}
+{{#if screenshots}}
+    bazel run //typescript/web/screenshots:screenshots_update
+                                        # rewrite this host's goldens
+{{/if}}
+{{#if catalog}}
+    bazel run //typescript/web/lang:messages
+                                        # rewrite the English catalog from the sources
 {{/if}}

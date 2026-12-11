@@ -1,0 +1,51 @@
+load("//tools/typescript:catalog.bzl", "messages_catalog")
+load("//tools/typescript:defs.bzl", "ts_library", "ts_test")
+
+# The app's copy (docs/conventions/typescript.md, TS-14): the committed
+# English catalog and the provider the entry point renders under.
+#
+#   bazel run //typescript/web/lang:messages        # rewrite en.json from the declarations
+#   bazel test //typescript/web/lang:messages_test  # en.json is what the declarations say
+#
+# The extraction lists every library that declares messages the app shows;
+# a new screen with copy joins the list.
+messages_catalog(
+    name = "messages",
+    srcs = [
+        "//typescript/web",
+        "//typescript/web/greeting",
+    ],
+    catalog = "en.json",
+)
+
+# The catalog is a .json source, so an import of it type-checks as a module.
+ts_library(
+    name = "lang",
+    srcs = [
+        "en.json",
+        "lang.tsx",
+    ],
+    tsconfig = "//typescript/web:tsconfig",
+    visibility = ["//typescript/web:__subpackages__"],
+    deps = [
+        "//typescript:node_modules/@types/react",
+        "//typescript:node_modules/react",
+        "//typescript:node_modules/react-intl",
+    ],
+)
+
+ts_test(
+    name = "lang_test",
+    srcs = ["lang_test.tsx"],
+    config = "//typescript/web:vite_config",
+    tsconfig = "//typescript/web:tsconfig",
+    deps = [
+        ":lang",
+        "//typescript:node_modules/@testing-library/react",
+        "//typescript:node_modules/@types/react",
+        "//typescript:node_modules/jsdom",
+        "//typescript:node_modules/react",
+        "//typescript:node_modules/react-intl",
+        "//typescript:node_modules/vitest",
+    ],
+)

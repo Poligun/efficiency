@@ -42,6 +42,21 @@ js_library(
         "//typescript:package_json",
     ],
 )
+{{#if screenshots}}
+
+# The app's browser project (docs/conventions/typescript.md, TS-11): its
+# Vite config run in the pinned Chromium against the goldens. Every
+# screenshot_test under typescript/web names it.
+js_library(
+    name = "vitest_browser_config",
+    srcs = ["vitest.browser.config.ts"],
+    visibility = ["//typescript/web:__subpackages__"],
+    deps = [
+        ":vite_config",
+        "//typescript/screenshots",
+    ],
+)
+{{/if}}
 
 # The app root: the shell and the entry point. The stylesheet rides as
 # data: tsc reads only the module declaration Vite's types give a CSS
@@ -63,6 +78,9 @@ ts_library(
         # The ambient types behind import.meta.env, named by main.tsx.
         "//typescript:node_modules/vite",
         "//typescript/web/greeting",
+{{#if catalog}}
+        "//typescript/web/lang",
+{{/if}}
     ],
 )
 
@@ -78,6 +96,9 @@ ts_test(
         "//typescript:node_modules/jsdom",
         "//typescript:node_modules/react",
         "//typescript:node_modules/vitest",
+{{#if catalog}}
+        "//typescript/web/lang",
+{{/if}}
     ],
 )
 

@@ -44,8 +44,34 @@ order of value:
       snapshot. A script that reads the current pins out of a repository
       that applied the package and proposes template bumps would keep the
       snapshot moving without hand edits.
-- [ ] **Screenshot tests and the i18n catalog** as optional TypeScript
-      features, once a second app has shown the shape generalizes.
+- [x] **Screenshot tests and the i18n catalog** as optional TypeScript
+      features: `--screenshots` and `--catalog`, on 2026-12-10
+      (decisions.md).
+- [ ] **An end-to-end run of the two TypeScript features.** As of
+      2026-12-10 neither has been built by Bazel (design.md says what ran
+      outside it): an apply with every
+      feature on a Windows x64 host, through `bazel test //...`, the
+      example suite's update target and the catalog's run target, is the
+      check that records them in design.md.
+- [ ] **The design checks inside the screenshot suite.** The source runs
+      programmatic checks (overflow and overlap, with more to come) on
+      every settled state, each failure citing a guideline rule ID, with
+      a known-findings file per suite. They follow once more of the
+      source's checks have merged, so the harness gains them as a set
+      rather than one at a time.
+- [ ] **Browser archives for Linux and macOS.** Only the Windows x64
+      headless shell is pinned, so the suite is skipped on every host the
+      rest of the package covers. Each new host needs the archive's
+      digest and a first set of goldens; macOS goldens are committed but
+      never gate a merge (typescript.md TS-12).
+- [ ] **A workbench over the state tables.** The source added a page
+      that draws every row of every table at its form factors, live, for
+      design review; the `.states.tsx` split and the `sizes/` package are
+      already shaped for it. A later optional feature.
+- [ ] **The pseudo-locale and the copy scan.** The source generates a
+      pseudo-locale from the catalog at build time and mounts chosen
+      states in it for the checks; the ux-designer skill specifies a copy
+      scan over `en.json`. Both build on `--catalog`.
 - [ ] **Other hosts.** The pinned toolchains cover Linux x86_64, Linux
       arm64 and macOS arm64. Windows is unsupported by the Rust C
       toolchain choice; say what a Windows user should do instead.

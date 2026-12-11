@@ -72,6 +72,11 @@ applies. An assessment walks this list top to bottom.
 - [TS-8](typescript.md#ts-8-editors-and-on-demand-tools-read-the-store-through-one-link) Editors and on-demand tools read the store through one link
 - [TS-9](typescript.md#ts-9-every-string-a-screen-shows-is-a-message) Every string a screen shows is a message
 - [TS-10](typescript.md#ts-10-the-gates-are-the-same-commands-as-for-every-language) The gates are the same commands as for every language
+- [TS-11](typescript.md#ts-11-a-surfaces-states-are-a-table-and-a-screenshot-suite-captures-every-row) A surface's states are a table, and a screenshot suite captures every row
+- [TS-12](typescript.md#ts-12-goldens-live-per-platform-form-factor-scheme-and-locale) Goldens live per platform, form factor, scheme and locale
+- [TS-13](typescript.md#ts-13-the-suites-browser-is-a-pinned-archive-and-other-hosts-skip-the-suite) The suite's browser is a pinned archive, and other hosts skip the suite
+- [TS-14](typescript.md#ts-14-the-catalog-is-extracted-in-the-sandbox-and-a-test-holds-it-to-the-committed-file) The catalog is extracted in the sandbox, and a test holds it to the committed file
+- [TS-15](typescript.md#ts-15-a-message-id-names-its-screen-part-name-and-kind) A message id names its screen, part, name and kind
 
 ## Protocol buffers and gRPC (proto.md)
 

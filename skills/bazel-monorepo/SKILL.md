@@ -53,7 +53,7 @@ Load only what the question needs. Each document opens with its scope.
 | MODULE.bazel, .bazelrc, the wrappers, buildozer, the preset, hermeticity | references/bazel.md |
 | crates, clippy policy, derives, error types, DI, config, the runtime | references/rust.md |
 | Python modules, ruff, mypy, pytest, the process seam, program shape | references/python.md |
-| apps, tsconfig, ESLint, Vitest, Vite, pnpm, knip, copy and locales | references/typescript.md |
+| apps, tsconfig, ESLint, Vitest, Vite, pnpm, knip, copy and locales, screenshot suites, message catalogs | references/typescript.md |
 | protos, codegen targets, the tonic set, contract style, reflection | references/proto.md |
 | what a test may touch, seams, tests that start a service, coverage | references/testing.md |
 | the gate commands, format-on-edit, the coverage gate, hooks, CI | references/gates.md |
@@ -86,7 +86,11 @@ discovery:
    name upper-cased.
 3. **Languages**: Rust, TypeScript, protobuf (needs Rust or TypeScript).
    Python is always present as the tooling language; say so rather than
-   asking.
+   asking. With TypeScript, two optional features: the screenshot suite
+   (`--screenshots`, typescript.md TS-11 to TS-13), whose pinned browser
+   covers Windows x64 only, so other hosts skip it; and the message
+   catalog (`--catalog`, TS-14 and TS-15), which converts the example
+   screen's copy into catalog messages.
 4. **Hooks**: git hooks (pre-commit format check, pre-push gate), only
    when the target is a git repository.
 5. **Agent harness**: the Claude Code files (settings with pre-approved
@@ -102,7 +106,8 @@ adoption record, not into a template edit.
 
 ```
 python3 <skill>/scripts/apply.py --target <repo> --name <name> --env-prefix <PREFIX> \
-    [--rust] [--proto] [--typescript] [--hooks] [--claude] [--main-branch main]
+    [--rust] [--proto] [--typescript] [--screenshots] [--catalog] [--hooks] [--claude] \
+    [--main-branch main]
 ```
 
 The script refuses to overwrite an existing file unless `--force` is
@@ -121,7 +126,11 @@ In the target, in this order, and fix what fails before moving on:
 2. `bazel build //...` then `bazel test //...`. The first run fetches
    every toolchain; expect minutes. The lockfiles are shipped for the
    pinned manifests, so no lock step is needed unless the user changed a
-   dependency.
+   dependency. With the screenshot suite on a host with a pinned browser,
+   the example suite has no goldens yet and fails until
+   `bazel run //typescript/web/screenshots:screenshots_update` writes
+   them; run it, look at the images, commit them and rerun the tests.
+   Elsewhere `bazel test //...` reports the suite as skipped.
 3. `bazel run //python/hello -- world`, and `bazel run //rust/hello -- world`
    and `bazel build //typescript/web:app` where those languages are
    present, to see the example programs run.

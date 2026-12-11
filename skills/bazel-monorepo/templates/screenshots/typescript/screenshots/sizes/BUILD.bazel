@@ -1,0 +1,26 @@
+load("//tools/typescript:defs.bzl", "ts_library", "ts_test")
+
+# The sizes of docs/conventions/typescript.md, TS-11: the five form factors
+# and a surface's fixed size. The harness (//typescript/screenshots)
+# re-exports them; a page that is no Vitest run, such as a board that draws
+# every state, can read them without it. The package imports nothing; Node's
+# types are there for the shared tsconfig, which names them.
+ts_library(
+    name = "sizes",
+    srcs = ["sizes.ts"],
+    tsconfig = "//typescript/screenshots:tsconfig",
+    visibility = ["//typescript:__subpackages__"],
+    deps = ["//typescript:node_modules/@types/node"],
+)
+
+ts_test(
+    name = "sizes_test",
+    srcs = ["sizes_test.ts"],
+    config = "//typescript/screenshots:vite_config",
+    tsconfig = "//typescript/screenshots:tsconfig",
+    deps = [
+        ":sizes",
+        "//typescript:node_modules/@types/node",
+        "//typescript:node_modules/vitest",
+    ],
+)

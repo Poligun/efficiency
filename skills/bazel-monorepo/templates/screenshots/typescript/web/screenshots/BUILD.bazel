@@ -1,0 +1,35 @@
+load("//tools/typescript:defs.bzl", "screenshot_test")
+
+# The greeting screen's screenshot suite (docs/conventions/typescript.md,
+# TS-11): the state table, the suite that captures it, and the goldens under
+# __screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png.
+#
+#   bazel test //typescript/web/screenshots:screenshots         # compare against the goldens
+#   bazel run //typescript/web/screenshots:screenshots_update   # rewrite this host's goldens
+#
+# The test runs on a host //tools/chromium pins a browser for and is
+# skipped elsewhere. A change that moves pixels regenerates the goldens in
+# the same change.
+screenshot_test(
+    name = "screenshots",
+    srcs = [
+        "greeting_screenshots_test.tsx",
+        "greeting_states.tsx",
+    ],
+    config = "//typescript/web:vitest_browser_config",
+    goldens = glob(
+        ["__screenshots__/**"],
+        allow_empty = True,
+    ),
+    tsconfig = "//typescript/web:tsconfig",
+    deps = [
+        "//typescript:node_modules/@types/react",
+        "//typescript:node_modules/react",
+        "//typescript:node_modules/vitest",
+        "//typescript/screenshots",
+        "//typescript/web",
+{{#if catalog}}
+        "//typescript/web/lang",
+{{/if}}
+    ],
+)

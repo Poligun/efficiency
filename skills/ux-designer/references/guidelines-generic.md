@@ -37,39 +37,59 @@ leaves alone. [check_guidelines.py](../scripts/check_guidelines.py) verifies tha
 guideline files agree with the rule table of ADR 0046 and that every rule carries its near
 misses.
 
-A check that reports an element names it the same way under every rule, so the name stays
-stable from run to run and a known-findings row keeps matching its finding. The name has the
-form `tag#id.class "text"`, and a part with nothing to show is left out:
+Every check that reports an element, and the workbench that pins an owner's note to one,
+names the element by one rule, so the name stays stable from run to run, a known-findings
+row keeps matching its finding, and a note and a row that read alike name the same element.
+The name has the form `path "text" #n`, and a part with nothing to show is left out:
 
-- `tag` is the element's local name, `#id` is its id unless the id is generated, and
-  `.class` is its first class that is not generated.
+- The path is the element's selector, `tag#id.class`: its local name, its id unless the id
+  is generated, and its first class that is not generated. An element inside a shadow tree
+  is prefixed by the selectors of its shadow hosts, outermost first, joined with ` >> `, as
+  in `app-sidebar >> button`.
 - An id or class is generated when a framework or a styling library derives it from the tree
   or the styles, so it changes when the code around it changes. An app's checks use these
   defaults: an id is generated when it contains a digit, `:`, `«` or `»`, or starts with
   `_r_`, as the ids of React's `useId` do; a class is generated when it starts with `css-`,
   as Emotion's class names do.
-- `"text"` quotes the text the check measured, for a finding about text. For a finding about
-  an element, it quotes the element's `aria-label`, or its rendered text when it has no
-  `aria-label`. The quote strips the catalog's markers and collapses white space. Its length
-  counts Unicode code points, so a character outside the Basic Multilingual Plane is never
-  split: text over 40 code points keeps its first 39 and ends with `…`.
-- An element inside a shadow tree is prefixed by the chain of its shadow hosts, outermost
-  first, joined with ` >> `. Each host is named by its tag, its id unless the id is generated
-  and its first class that is not generated, without text.
-- An element whose name repeats the name of an earlier element in the same state takes its
-  ordinal after the name, such as `span.tag-label "Draft" #2`; the first keeps the bare
-  name. Each check counts the elements it names in tree order (UX-1: the flattened-tree
-  order of its text), with or without a finding, so an ordinal stays put when another
-  finding goes away.
+- `"text"` quotes the element's own description: its `aria-label`, or else its rendered text
+  (`innerText`, which follows CSS `text-transform` and leaves out hidden text), or else the
+  text the element shows that its rendered text lacks. That last text is a text field's
+  value, or its placeholder while the value is empty, the value of an `input` of type
+  `submit`, `reset` or `button`, or the text at the top level of a host's own open shadow
+  root. The quote strips the catalog's markers and collapses white space. Its length counts
+  Unicode code points, so a character outside the Basic Multilingual Plane is never split:
+  text over 40 code points keeps its first 39 and ends with `…`.
+- A finding about text names the element that holds the text, by that element's own
+  description, and each rule defines which element holds its text. The text nodes of one
+  element therefore share one name and make one finding.
+- `#n` is the ordinal of an element whose path and quote, its description, repeat within
+  the state, such as `span.tag-label "Draft" #2`; the first keeps the bare description. The
+  ordinal counts every element of that description in the state, in document order through
+  open shadow trees, a host before its shadow content, whichever elements a check visits.
+  An ordinal therefore stays put when another finding goes away, and it is the same under
+  every rule and in a workbench note.
 - A finding about a pair names both elements as `A and B`, in tree order.
+
+Three findings depart from the rule, each as its rule defines:
+
+- UX-3's finding on a short collection names the element that holds the items by its path
+  alone, with the ordinal of that path among the state's elements, as in
+  `ul.result-list #2`, because the holder's text is the items' data and changes from
+  fixture to fixture.
+- UX-5's finding on a control appends ` (non-text)` to the control's name.
+- M3-3's finding on the document's own scroll bar names `html`.
+
+UX-3's findings on repeated text and UX-4's findings name a text, a message or a count
+rather than an element.
 
 Findings are keyed by rule and name. Findings that share a key merge into one finding that
 carries the largest measured value among them. The ordinal keeps names unique within a
-state, so only the parts of one element merge, such as the lines of one text or the
-fragments of a link that wraps. A button that renders with the same name in every row of a
-list, and overflows in each, yields one UX-1 finding per row, the second named with `#2`.
-Two findings on different elements under one key are a fault in the naming, and the check
-fails rather than merge them. UX-1 to UX-4 define their measured values.
+state, so only the parts of one element merge, such as the lines of one text, the text
+nodes of one element or the fragments of a link that wraps. A button that renders with the
+same name in every row of a list, and overflows in each, yields one UX-1 finding per row,
+the second named with `#2`. Two findings on different elements under one key are a fault
+in the naming, and the check fails rather than merge them. Each rule a check enforces
+defines its measured value.
 
 A finding fails until a change removes it or a known-findings row waives it. A waiver is a
 row in the surface's committed known-findings file, whose path the repository's design seam
@@ -81,8 +101,8 @@ file, `.claude/design.md`, names. The row holds these fields:
 - the locale
 - optionally, the colour scheme
 - what the finding names: for a check that reports elements, the element's name, or the
-  pair's names; for UX-3, the text or the message as the finding names it; for UX-4, the
-  count, as UX-4 defines
+  pair's names; for UX-3, the text, the message or the collection's parent as the finding
+  names it; for UX-4, the count, as UX-4 defines
 - the waived value, in the unit of the rule's measured value
 - a link to the design note that records the reason
 - the date of the owner's approval, or `pending` until the owner approves the row
@@ -167,32 +187,32 @@ text. The counts are defined as follows:
   `PopUpButton` for a native `select` and `DisclosureTriangle` for a `summary`. A control
   drawn in shadow DOM appears once in that tree, so it counts once.
 - Messages: distinct message IDs whose markers the check finds in the counted DOM, after the
-  exclusions below, and each distinct string of server-supplied copy (UX-3) that the counted
-  DOM draws.
+  exclusions below, and each distinct string of server-supplied copy (UX-3) that a stretch
+  of counted text outside every message equals.
 - Words: word segments of each counted message's text, with its arguments filled in, taken
   from its first occurrence and counted with `Intl.Segmenter` at word granularity in `en`,
   keeping the segments whose `isWordLike` is true. The text of a message nested in another
   counts toward the nested message alone. A string of server-supplied copy counts its words
   the same way.
 
-As of 2026-12-10 instaload's `inventory` check counts catalog messages only; its
-`repetition` check counts server-supplied copy, and its inventory does not yet.
-
 Three exclusions apply to every count. First, a subtree hidden by `display: none`, the
 `hidden` attribute, `inert` or `aria-hidden="true"` does not count, and the messages and
 words leave out what `visibility: hidden` hides, as the accessibility tree does. Second, the
 component layer marks the root of each item in a collection, such as a list row, a grid cell
-or a table row, with `data-collection-item` set to the item's zero-based index, and the
-check skips every item whose index is not 0. The number of rows a fixture supplies therefore
-does not move the inventory. Third, while a modal dialog is open, the dialog is counted
-alone, together with any popover open over it, because the content behind its scrim is
-inert. A modal dialog is a `<dialog>` opened modally, or an element whose role is `dialog`
-or `alertdialog` with `aria-modal="true"`. It counts wherever it sits, inside a later
-collection item too, and its own attributes, such as its label, count with it. The counts
-cover everything else the state renders, scrolled out of view or not. For the interactive
-count, the check makes each later collection item, and everything beside an open modal
-dialog, inert for the length of the accessibility read, so the tree leaves them out as it
-leaves out every hidden subtree.
+or a table row, with `data-collection-item` set to the item's zero-based index. Of the items
+under one parent, the check counts only the one with the lowest index, the first item the
+collection draws, so a virtual list scrolled past its first rows counts the first row it
+draws. The number of rows a fixture supplies therefore does not move the inventory. A
+virtual collection, which draws only some of its items, may also declare on that parent the
+number of items its data holds with `data-collection-size`, which UX-3 reads. Third, while a
+modal dialog is open, the dialog is counted alone, together with any popover open over it,
+because the content behind its scrim is inert. A modal dialog is a `<dialog>` opened
+modally, or an element whose role is `dialog` or `alertdialog` with `aria-modal="true"`. It
+counts wherever it sits, inside a later collection item too, and its own attributes, such as
+its label, count with it. The counts cover everything else the state renders, scrolled out
+of view or not. For the interactive count, the check makes each later collection item, and
+everything beside an open modal dialog, inert for the length of the accessibility read, so
+the tree leaves them out as it leaves out every hidden subtree.
 
 A popover that is not a dialog takes one more rule. A menu, a select's listbox or another
 popover can hide the rest of the page from assistive technology by setting `aria-hidden` on
@@ -267,8 +287,11 @@ cuts first, and climbs the chain of containing blocks:
   its containing block, the nearest ancestor that is positioned or holds fixed descendants,
   and by that block's own chain. A fixed element is cut only by an ancestor that holds fixed
   descendants and by that ancestor's chain; without one, the viewport holds it. An ancestor
-  holds fixed descendants when it has a transform, a filter, a perspective, paint or layout
-  containment, or a `will-change` of one of these.
+  holds fixed descendants when it has a transform, an individual `scale`, `rotate` or
+  `translate`, a filter, a backdrop filter, a perspective, paint or layout containment,
+  `content-visibility: auto` (which contains its layout), `transform-style: preserve-3d`, or
+  a `will-change` that names one of these. A container query container and an `offset-path`
+  hold none in Chromium, so the walk passes over them.
 - An ancestor with `display: contents` draws no box, so the walk passes over it. The
   `overflow` of an inline element does not apply, and the root and the body pass theirs to
   the viewport, at which the check does not cut.
@@ -276,8 +299,9 @@ cuts first, and climbs the chain of containing blocks:
   that axis. An axis of an element scrolls when its `overflow` is `auto` or `scroll`,
   whether or not its content overflows. The padding box is the border box less its borders
   and less the gutter of each scroll bar: at the inline end when the vertical axis scrolls,
-  and at the bottom when the horizontal axis scrolls. An axis that does not scroll takes no
-  gutter.
+  which is the left in a right-to-left horizontal layout, where Chromium draws the vertical
+  bar, and the right otherwise; and at the bottom when the horizontal axis scrolls. An axis
+  that does not scroll takes no gutter.
 - An axis whose `overflow` is `auto` or `scroll` cuts nothing for UX-1, and the check skips
   that axis of the text's own box, because text there stays reachable by scrolling.
 
@@ -292,8 +316,9 @@ on its parent or an ancestor, or sits inside a box of at most 1 CSS pixel on eac
 clips its content, the visually hidden pattern for screen-reader text. The check also skips
 text in SVG, which belongs to its drawing.
 
-Each finding names the state, the form factor, the colour scheme, the locale and the element,
-in the form [Rule IDs and enforcement](#rule-ids-and-enforcement) defines, and cites UX-1.
+Each finding names the state, the form factor, the colour scheme, the locale and the text's
+box, in the form [Rule IDs and enforcement](#rule-ids-and-enforcement) defines, and cites
+UX-1.
 On each axis, the excess is how far a line passes the content box or how much clipping cuts
 from it, whichever is larger; the finding reports the axis as clipped when the cut exceeds
 the tolerance and as overflowing otherwise. Its measured value is the largest excess on an
@@ -447,15 +472,22 @@ The check reports three kinds of finding, each citing UX-3:
 
 - The same sentence-length run appears three or more times in one state. The finding names
   the text as `text "<text>"`, quoted as element names quote text, and its value is the
-  number of times the text shows.
+  number of times the text shows. Two such texts whose quotes match, because both pass 40
+  code points with the same start, take ordinals as element names do, the second named
+  with `#2`.
 - One sentence-length message ID renders three or more times in one state, even when its
   arguments differ per item, so a per-item argument does not hide the repetition. The
   finding names the message as `message <id>`, and its value is the number of renders. The
   check skips this finding when every render is one text that the first kind already
   reports.
 - A collection supplies fewer than three items. The component layer marks the items with
-  `data-collection-item`. The finding names the element that holds the items, and its
-  value is the number of items the collection lacks.
+  `data-collection-item`, and the drawn items under one parent form one collection. The
+  collection supplies the number its parent declares in `data-collection-size`, when that
+  attribute holds a whole number, and otherwise the number of items it draws, so a virtual
+  collection that draws two rows of a long list passes. The finding names the parent by
+  its path and the ordinal of that path in the state, as
+  [Rule IDs and enforcement](#rule-ids-and-enforcement) describes, and its value is the
+  number of items the collection lacks.
 
 A state that shows a collection supplies at least three items in its fixture, so a sentence
 repeated per item shows up in the count. The recorded case is a six-word helper sentence
@@ -493,8 +525,8 @@ rows.
 
 A reviewer leaves these near misses alone:
 
-- Items of a collection after the first, which the counts skip, so a long fixture list does
-  not fail.
+- Items of a collection after the first it draws, which the counts skip, so a long fixture
+  list does not fail.
 - A count that rises and stays within budget. The diff is a prompt for the reviewer to
   confirm the addition belongs on this screen (UX-10), not a failure.
 
@@ -503,22 +535,87 @@ A reviewer leaves these near misses alone:
 Enforced by: check `contrast`.
 
 Every text run and every control meets WCAG 2.2 level AA contrast in the light and the dark
-colour scheme. Text needs 4.5:1 against its background, and large text needs 3:1; large means
-at least 24 CSS pixels, or at least 18.66 CSS pixels in bold. Success criterion 1.4.11
-requires 3:1 against the adjacent colour for the visual information needed to identify a
-control or its state, such as a text field's outline, a switch's track and handle, or a
-checkbox's box. A control whose label identifies it, such as a text button, needs no boundary
-contrast: its label is text and takes the text thresholds. The check resolves each foreground
-and its effective background by compositing the backgrounds of the element's ancestors,
-computes the ratio, and reports a pair under its threshold, citing UX-5 with both colours, the
-ratio and the scheme. Text over an image or a gradient has no single background, so the check
-reports it as unmeasured and the designer judges it.
+colour scheme. The check measures the scheme a state renders in, and the suite runs every
+state in both. It measures two kinds of foreground:
+
+- Text: every drawn text node, and the text a field shows, which is a text field's value, or
+  its placeholder while the value is empty, or the value of an `input` of type `submit`,
+  `reset` or `button`. Text needs 4.5:1 against its background, and large text needs 3:1;
+  large means at least 24 CSS pixels, or at least 18.66 CSS pixels at a weight of 700 or
+  more. The text's colour is its `-webkit-text-fill-color` where one is set, and its
+  `color` otherwise. A placeholder takes the colour of its `::placeholder` pseudo-element,
+  with the colour's alpha multiplied by the pseudo-element's opacity, as a control library
+  fades a placeholder or hides it under a floating label. Text whose colour is fully
+  transparent draws nothing and is not measured.
+- Controls: success criterion 1.4.11 requires 3:1 against the adjacent colour for the
+  visual information needed to identify a control or its state. The check measures every
+  interactive element, as UX-2 defines the set, that its label does not identify: a
+  control whose role is `checkbox`, `combobox`, `radio`, `searchbox`, `slider`,
+  `spinbutton`, `switch` or `textbox`, explicit or native, which a visual such as an
+  outline, a track or a box identifies; and any other control that shows no text of its
+  own, such as an icon button. A control whose label identifies it, such as a text button,
+  needs no boundary contrast: its label is text and takes the text thresholds.
+
+The check resolves each colour as the browser paints the pixel: from the canvas, which is
+white unless the root's `color-scheme` selects the dark canvas, up through the backgrounds of
+the element's drawn ancestors and its own, with each ancestor's opacity applied to the group
+it draws. A background image made only of gradients of one colour, such as a dark-scheme
+elevation overlay, counts as that colour. Any other background image or gradient has no
+single colour, and neither does text over a picture drawn beside it: an image, a video, a
+canvas, a frame, an embedded object or an element with such a background whose box meets the
+text's rectangles by more than 1 CSS pixel on each axis, unless an opaque background between
+the two covers it. The check reports such text or such a control as unmeasured, and the
+designer judges it.
+
+A control's identifying visuals are the borders and backgrounds of the HTML elements, and
+the fills and strokes of the SVG shapes, drawn in its scope, together with the background
+and borders of each `::before` and `::after` box that is drawn. The scope is the control
+and each drawn ancestor below the body that holds nothing else, no other control and no
+shown text; a visual counts only within the control's box grown by 24 CSS pixels on each
+side, half the target of M3-2, so the outline a library draws beside its native input
+counts and the border of a card that holds the control alone does not. A `::before` or
+`::after` box is not drawn when it has no content, is not displayed, is not visible, has
+zero opacity, or has a transform or `scale` that takes an axis to zero, as a focus
+underline waits at `scaleX(0)`. Each visual's colour is composited as above against what
+lies behind it, and the best of them needs 3:1. A control with no visual the check can
+measure, or with visuals only over a picture, is unmeasured. A control that a picture
+inside it identifies, such as a thumbnail button, has nothing the check measures and takes
+no finding. A native control hidden in the visually hidden
+pattern UX-1 describes, as a slider hides its range input inside its thumb, is measured
+through its nearest drawn ancestor, the element that takes its pointer, and skipped where
+that ancestor is a control measured in its own right.
+
+The check skips text and controls that no user can see or reach as the state stands:
+
+- text in SVG, text that is not drawn, and text hidden in the visually hidden pattern
+- a disabled control and its label, which WCAG exempts: an element with `disabled` or
+  `aria-disabled="true"`, on itself or an ancestor, the content of a disabled fieldset
+  outside its first legend, and a label whose control is disabled
+- whatever an open modal covers. The open modals are the drawn elements in the browser's
+  top layer as a modal and those marked `aria-modal="true"`. Only the topmost, the last in
+  tree order, covers: an element inside it, or in an overlay portalled to the body after
+  it, such as a menu the dialog opens, is measured, and the content of a lower modal is
+  covered.
+
+Each finding cites UX-5 and names the element that holds the text, or the field, in the
+form [Rule IDs and enforcement](#rule-ids-and-enforcement) defines. A finding on a control
+ends its name with ` (non-text)`, after success criterion 1.4.11, Non-text Contrast, so it
+stays apart from a finding on the text the same element shows, as in
+`button.zoom-in "Zoom in" (non-text)`. The finding states both colours, the ratio and the
+threshold. Its measured value is the ratio's shortfall below its threshold in hundredths,
+rounded up, so a ratio of 4.12:1 against 4.5:1 gives 38; an unmeasured finding has the
+value 0, and its waiver row records the designer's judgment. A UX-5 waiver row names the
+element, and a scheme when the finding shows in one scheme only.
 
 A reviewer leaves these near misses alone:
 
-- A disabled control, which WCAG exempts.
-- A logo or a brand mark.
-- A decorative graphic that carries no information.
+- A disabled control and its label, which WCAG exempts and the check skips.
+- A logo or a brand mark, which WCAG exempts. One drawn as text, or as SVG inside a
+  control, still yields a finding, which a waiver row records with the exemption.
+- A decorative graphic that carries no information. The check measures graphics only as a
+  control's identifying visuals, so a graphic outside every control yields no finding.
+- A control that a picture identifies, such as a thumbnail button, which the check does not
+  measure.
 
 ### UX-6: Layout uses logical properties, never left and right
 

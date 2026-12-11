@@ -64,15 +64,28 @@ Matching:
      is a defect's; then it is matched on its other regions like any finding. Such a
      finding usually cites the extra's rule, not the defect's, so it lands in `needs
      judgment`, where the grader decides whether it describes the defect or the extra.
-  2. A finding matches the defects that share a region with it. It goes to one of them:
-     the defect sharing the most regions, then the one whose rule it cites, then the one
-     with the fewest regions. A finding tied on all three goes to each tied defect as
-     `needs judgment`.
+  2. A finding matches the defects that share a region with it. With --screen-map, a
+     finding's region also matches each of its ancestors in the screen map, so a finding
+     on a row matches a defect on the list that holds the row. The finding goes to one of
+     the defects it matches: the defect sharing the most regions, exact regions first, so
+     the count of exact regions decides before the count that includes ancestors, and a
+     finding on a row goes to a defect that names the row over one that names its list;
+     then the one whose rule it cites; then the one with the fewest regions. A finding
+     tied on all of these goes to each tied defect as `needs judgment`.
   3. The match is credited when the finding cites the defect's rule and its Caught by is
      known; otherwise it needs judgment. States, form factors and schemes are evidence
      only: the output records whether they overlap the defect's.
   The ranking in step 2 refines the key format's "the defect whose regions fit the
-  finding's most closely": closeness is the count of shared regions first.
+  finding's most closely": closeness is the count of shared regions first. Without
+  --screen-map, no match goes through an ancestor, and the exact count equals the shared
+  count.
+
+Screen maps (--screen-map FILE or DIR, repeatable): the repository's screen maps in the
+product-manager skill's format, one region per line inside a fenced `text` block, as
+`<region-id> | <parent-id> | <scope> | <source> | <description>[ | <rules>]`, with `-` as
+the root's parent. A directory contributes every `.md` file in it except README.md. The
+scorer reads only the region and the parent of each line and skips comment lines; a
+region that two maps list under different parents takes the ancestors of both.
 With --checks NAME,... (the checks the pinned commit has, by the names its seam gives
 them), a credited finding whose Caught by claims any other check, or names none, is listed
 as a false claim and counts as the review's. --checks-unavailable (the repository's checks
@@ -83,16 +96,28 @@ Judgment: the grader settles each `needs judgment` entry against the defect's Fi
 sentence. --accept N credits finding N to the one defect it awaits judgment for, and
 --accept N:D2 to D2 when it awaits several. An accept closes all of the finding's
 entries, so the finding leaves every other defect's judgment list, and a later --reject
-of one of them names no open entry and exits 2; every --accept applies before any
---reject. --reject N or N:D2 removes the entry, and a finding with no entry left joins the
-unmatched findings. --settled rejects every entry still open, so each defect reads check,
-review or missed. An index or defect that names no open entry is an error; defect IDs
-compare case-insensitively.
+of one of them names no open entry and exits 2. --reject N or N:D2 removes the entry.
+Once a finding has no entry left in its tier, the scorer offers it to its next-ranked
+match, in the order of matching step 2 and without the defects already rejected for it:
+that match is credited when it is the only one in its tier and the finding cites its
+rule, as in step 3, and otherwise opens new `needs judgment` entries, marked as coming after the
+rejection. A finding falls through each rejected match in turn and joins the unmatched
+findings only when no match remains. Rejections apply in the order given, while accepts
+wait: every --accept applies before any --reject, except one that names an entry a later
+rejection opens, which applies once that entry is open. An accept for a finding that is
+also rejected must name its defect, as --accept N:D, because a bare N would close the
+finding before its rejections apply. An accept cannot name an entry that only --settled
+would open, since accepts and rejections all apply before --settled starts. --settled rejects every entry still open, lets
+each finding fall to its next match, and repeats until no entry is open, so each defect
+reads check, review or missed; it reaches the state that rejecting each open entry by
+hand reaches. An index or defect that names no open entry, once every rejection has
+applied, is an error; defect IDs compare case-insensitively.
 
 Usage:
   python score_review.py KEY FINDINGS [--format table|json]
                          [--checks NAME,... | --checks-unavailable]
                          [--accept N[:DEFECT],...] [--reject N[:DEFECT],...] [--settled]
+                         [--screen-map FILE_OR_DIR ...]
 
 Exit: 0 scored · 2 usage or read error, an input without defects or a findings table,
 or an --accept or --reject that names no open entry.
@@ -103,6 +128,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -354,6 +380,71 @@ def load_findings(path: str) -> list[Finding]:
     return findings
 
 
+# ---------------------------------------------------------------- screen maps
+
+FENCE_RE = re.compile(r"^\s*(```+|~~~+)\s*(\S*)")
+
+
+def parse_screen_map(text: str) -> dict[str, set[str]]:
+    """Each region of the map's fenced `text` block, mapped to its parents (none for the root)."""
+    parents: dict[str, set[str]] = {}
+    fence, info = None, ""
+    for line in text.splitlines():
+        m = FENCE_RE.match(line)
+        if m and fence is None:
+            fence, info = m.group(1), m.group(2).lower()
+            continue
+        if m and fence is not None and m.group(1).startswith(fence[0]) and len(m.group(1)) >= len(fence) and not m.group(2):
+            fence = None
+            continue
+        if fence is None or info != "text" or not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = [f.strip().strip("`").lower() for f in line.split("|")]
+        if len(fields) < 2 or not TOKEN_RE.fullmatch(fields[0]):
+            continue
+        parent = fields[1]
+        parents.setdefault(fields[0], set())
+        if parent != "-" and TOKEN_RE.fullmatch(parent):
+            parents[fields[0]].add(parent)
+    return parents
+
+
+def load_screen_maps(paths: list[str]) -> dict[str, set[str]]:
+    """The parents of every region in the maps at `paths`, each a map file or a directory of them."""
+    parents: dict[str, set[str]] = {}
+    for path in paths:
+        if os.path.isdir(path):
+            files = sorted(
+                os.path.join(path, name)
+                for name in os.listdir(path)
+                if name.lower().endswith(".md") and name.lower() != "readme.md"
+            )
+            if not files:
+                raise InputError(f"{path}: no screen map (.md) in the directory")
+        else:
+            files = [path]
+        for name in files:
+            regions = parse_screen_map(read(name))
+            if not regions:
+                raise InputError(f"{name}: no region line in a fenced 'text' block")
+            for region, up in regions.items():
+                parents.setdefault(region, set()).update(up)
+    return parents
+
+
+def ancestors_of(regions: set[str], parents: dict[str, set[str]]) -> set[str]:
+    """Every ancestor of the regions in the map, the regions themselves left out unless one is another's ancestor."""
+    found: set[str] = set()
+    todo = [p for r in regions for p in parents.get(r, ())]
+    while todo:
+        region = todo.pop()
+        if region in found:
+            continue
+        found.add(region)
+        todo.extend(parents.get(region, ()))
+    return found
+
+
 # ---------------------------------------------------------------- matching
 
 
@@ -396,6 +487,7 @@ def score(
     reject: list[tuple[int, str | None]] | None = None,
     settled: bool = False,
     checks: set[str] | None = None,
+    parents: dict[str, set[str]] | None = None,
 ) -> dict:
     by_index = {f.index: f for f in findings}
     defects = {d.id: d for d in key.defects}
@@ -415,28 +507,28 @@ def score(
         if false_claim(f):
             false_checks.append(f.index)
 
-    for f in findings:
-        if not f.regions:
-            unmatchable.append(summary_of(f))
-            continue
-        regions = f.regions - key.extras
-        ranked = []
-        for d in key.defects:
-            shared = len(regions & d.regions)
-            if shared:
-                ranked.append(((shared, bool(f.rules & d.rules), -len(d.regions)), d))
-        if not ranked:
-            (extras if f.regions & key.extras else unmatched).append(summary_of(f))
-            continue
-        ranked.sort(key=lambda pair: pair[0], reverse=True)
-        best = ranked[0][0]
-        tied = [d for rank, d in ranked if rank == best]
+    ranking: dict[int, list[tuple[tuple, Defect]]] = {}  # finding -> its matches, best first
+    through: dict[int, dict[str, list[str]]] = {}  # finding -> defect matched only through ancestors -> them
+    excluded: dict[int, set[str]] = {}  # finding -> defects the grader rejected it for
+
+    def place(f: Finding) -> None:
+        """Credit the finding to its best remaining match, or open judgment entries for its best tier, or leave it unmatched."""
+        remaining = [(rank, d) for rank, d in ranking[f.index] if d.id not in excluded[f.index]]
+        if not remaining:
+            unmatched.append(summary_of(f))
+            return
+        best = remaining[0][0]
+        tied = [d for rank, d in remaining if rank == best]
         if len(tied) == 1 and tied[0].rules & f.rules and f.kind != "unknown":
             credit(tied[0], f)
-            continue
+            return
         entries = {}
         for d in tied:
             reasons = []
+            if excluded[f.index]:
+                reasons.append("after rejection for " + ", ".join(sorted(excluded[f.index])))
+            if d.id in through[f.index]:
+                reasons.append("through ancestor " + ", ".join(through[f.index][d.id]))
             if len(tied) > 1:
                 reasons.append("tied with " + ", ".join(t.id for t in tied if t is not d))
             if not f.rules & d.rules:
@@ -454,6 +546,27 @@ def score(
             }
         open_entries[f.index] = entries
 
+    for f in findings:
+        if not f.regions:
+            unmatchable.append(summary_of(f))
+            continue
+        regions = f.regions - key.extras
+        above = ancestors_of(regions, parents or {}) - regions
+        ranked, via = [], {}
+        for d in key.defects:
+            exact = len(regions & d.regions)
+            shared = exact + len(above & d.regions)
+            if shared:
+                ranked.append(((exact, shared, bool(f.rules & d.rules), -len(d.regions)), d))
+                if not exact:
+                    via[d.id] = sorted(above & d.regions)
+        if not ranked:
+            (extras if f.regions & key.extras else unmatched).append(summary_of(f))
+            continue
+        ranked.sort(key=lambda pair: pair[0], reverse=True)
+        ranking[f.index], through[f.index], excluded[f.index] = ranked, via, set()
+        place(f)
+
     defect_ids = {d.id.lower(): d.id for d in key.defects}
 
     def resolve(index: int, defect: str | None, option: str) -> str:
@@ -469,24 +582,47 @@ def score(
             raise InputError(f"{option} {index}:{defect}: the finding awaits no judgment for that defect")
         return ident
 
-    for index, defect in accept or []:
-        ident = resolve(index, defect, "--accept")
-        credit(defects[ident], by_index[index])
-        accepted_for[index] = ident
-        del open_entries[index]
-    for index, defect in reject or []:
-        ident = resolve(index, defect, "--reject")
+    def reject_entry(index: int, ident: str) -> None:
+        """Reject the finding for one defect; once its tier is empty, offer it to its next-ranked match."""
         rejected[ident].append(index)
+        excluded[index].add(ident)
         del open_entries[index][ident]
         if not open_entries[index]:
             del open_entries[index]
-            unmatched.append(summary_of(by_index[index]))
-    if settled:
+            place(by_index[index])
+
+    def apply_accepts(pending: list[tuple[int, str | None]], final: bool) -> list[tuple[int, str | None]]:
+        """Apply each accept whose entry is open; return the rest, or fail on them once no rejection can open them."""
+        waiting = []
+        for index, defect in pending:
+            entries = open_entries.get(index)
+            known = defect is None or defect_ids.get(defect.lower()) in (entries or {})
+            if not final and not known:
+                waiting.append((index, defect))
+                continue
+            ident = resolve(index, defect, "--accept")
+            credit(defects[ident], by_index[index])
+            accepted_for[index] = ident
+            del open_entries[index]
+        return waiting
+
+    rejected_findings = {index for index, _ in reject or []}
+    for index, defect in accept or []:
+        if defect is None and index in rejected_findings:
+            raise InputError(f"--accept {index}: finding {index} is also rejected; name the defect, as {index}:D")
+    # Accepts apply first; an accept that names an entry a rejection opens later applies once it is open.
+    pending = apply_accepts(list(accept or []), final=False)
+    for index, defect in reject or []:
+        reject_entry(index, resolve(index, defect, "--reject"))
+        pending = apply_accepts(pending, final=False)
+    apply_accepts(pending, final=True)
+    while settled and open_entries:
+        # Each round rejects every open entry; a finding falls to its next match, which is
+        # credited or opens new entries, until no entry is open.
         for index in sorted(open_entries):
-            for ident in open_entries[index]:
-                rejected[ident].append(index)
-            unmatched.append(summary_of(by_index[index]))
-        open_entries.clear()
+            for ident in list(open_entries.get(index, {})):
+                if index in open_entries:
+                    reject_entry(index, ident)
     unmatched.sort(key=lambda u: u["finding"])
 
     results = []
@@ -603,7 +739,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--accept", action="append", default=[], help="credit judged findings: N or N:DEFECT, comma-separated")
     ap.add_argument("--reject", action="append", default=[], help="reject judged findings: N or N:DEFECT, comma-separated")
     ap.add_argument("--settled", action="store_true", help="reject every judgment entry still open")
+    ap.add_argument(
+        "--screen-map",
+        action="append",
+        default=[],
+        metavar="FILE_OR_DIR",
+        help="the repository's screen maps: a finding's region also matches each of its ancestors",
+    )
     args = ap.parse_args(argv)
+    # A redirected stdout on Windows defaults to the locale's code page, which cannot hold
+    # every character a report quotes, such as a pseudo-locale's; the output is UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         result = score(
             load_key(args.key),
@@ -613,6 +761,7 @@ def main(argv: list[str] | None = None) -> int:
             parse_decisions(args.reject, "--reject"),
             args.settled,
             check_names(args.checks),
+            load_screen_maps(args.screen_map) if args.screen_map else None,
         )
     except InputError as e:
         print(f"error: {e}", file=sys.stderr)

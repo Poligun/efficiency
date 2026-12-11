@@ -180,9 +180,7 @@ path:
 - Give every collection at least three items, so a sentence repeated per item reaches
   the repetition check (UX-3).
 - Declare in the state table the server-supplied copy the fixtures render, such as a
-  job's description, so UX-3 and UX-4 count it as copy rather than user data. As of
-  2026-12-10 instaload's inventory counts catalog messages only, so only UX-3 counts it
-  there.
+  job's description, so UX-3 and UX-4 count it as copy rather than user data.
 
 ### 5. Delegate the copy
 
@@ -228,11 +226,12 @@ states to look at first. Then read the owner's input:
   text, a status and a thread of replies; the overlay also records the surface, the
   colour scheme and the locale. A note applies to its state at its form factor, on its
   surface and in its locale when it records them; a recorded scheme restricts nothing,
-  so the note applies in both schemes. As of 2026-12-10, a note's element name can
-  differ from a check's name for the same element in its quote and in its ordinal, as
-  the design seam reference's element names subsection describes. Match a note to a
-  finding on the selector path, the part of the name before the quote, then compare the
-  quote and the ordinal, and confirm the element in the frame.
+  so the note applies in both schemes. A note names its element as the checks do, so a
+  note and a finding that read alike name the same element. Three findings depart from
+  the rule, as the generic guideline lists them: match a note to UX-3's short-collection
+  finding on the path alone, strip ` (non-text)` from a UX-5 control finding before
+  matching, and read `html` in an M3-3 finding as the document's own scroll bar. The
+  design seam reference's element names subsection describes the three.
 - **Replies.** For each open note, change the design, then edit the note in the file:
   append the reply `{"author": "designer", "date": "<the day's YYYY-MM-DD>", "text":
   "<one line naming the change>"}` and set the status to `addressed` in the same edit.
@@ -376,10 +375,11 @@ State lists every state-table name in backticks, followed by `(source)`. When no
 renders the region, State reads `no state`, and the row proposes the state-table row that
 would show it.
 
-List the known findings after the table, and close with a coverage line naming what was
+List the known findings after the table, then give the coverage line, naming what was
 read and what was skipped. The line counts the goldens opened against the surface's
 total, names each golden left out, or the plan's rule that leaves it out, and never
-counts a golden that was not opened.
+counts a golden that was not opened. The proposed issues follow the coverage line, and
+the report ends with the question to the owner, as the next step describes.
 
 ### 4. Propose the issues
 
@@ -389,7 +389,11 @@ restructure or a missing feature, with the labels the seam requires. Each body i
 pointer: the rule ID, the state, the form factor, the element, the golden's path and the
 screen map's line, never a restatement of the guideline. For a screen that needs
 backend work, propose one thin issue that points at the screen and names what it needs.
-Show the owner each title and its labels, and file only the issues the owner confirms.
+Show the owner each title and its labels after the coverage line, and file only the
+issues the owner confirms. The report's last line is the question to the owner about
+which of the proposed issues to file, so the owner's answer is the next message; nothing
+follows the question. When the review proposes no issue, end the report with a sentence
+stating that it proposes none, and ask the owner nothing about filing.
 
 ## Boundaries
 

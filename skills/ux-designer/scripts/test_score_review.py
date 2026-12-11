@@ -346,6 +346,206 @@ class RegionMatchingTests(unittest.TestCase):
         self.assertEqual(result["correct_extras"], [])
 
 
+MAP_KEY = KEY + """
+### D5
+
+- Rule: UX-10
+- Enforced by: judgment
+- Regions: order-list
+- States: orders
+- Form factors: laptop, desktop
+- Schemes: light, dark
+- Finding: The selected order shows twice at the top of the order list.
+"""
+
+ORDERS_MAP = """# Screen map: the orders page
+
+The prose around the block is not read.
+
+```text
+# region-id | parent-id | scope | source | description
+orders-page | - | none | app/Orders.tsx | The page.
+toolbar | orders-page | store | app/Toolbar.tsx | The toolbar.
+order-list | orders-page | store | app/OrderList.tsx | The orders.
+order-row | order-list | order | app/OrderRow.tsx | One order.
+order-cell | order-row | order | app/OrderRow.tsx | One cell of a row.
+order-filter | order-list | store | app/OrderList.tsx | The filter above the list.
+```
+
+```ts
+not-a-region | orders-page | none | x | Not read.
+```
+"""
+
+CHECKOUT_MAP = """# Screen map: checkout
+
+```text
+checkout-page | - | none | app/Checkout.tsx | The page.
+payment-panel | checkout-page | order | app/Payment.tsx | The payment.
+basket-summary | payment-panel | order | app/Basket.tsx | The basket.
+basket-item | basket-summary | order | app/Basket.tsx | One item of the basket.
+```
+"""
+
+
+def map_dir() -> str:
+    files = Files()
+    files.write("orders.md", ORDERS_MAP)
+    files.write("checkout.md", CHECKOUT_MAP)
+    files.write("README.md", "# Screen maps\n\n```text\nreadme-region | - | none | x | Not a map.\n```\n")
+    return files.dir
+
+
+def run_mapped(report_text: str) -> dict:
+    files = Files()
+    key = sr.load_key(files.write("key.md", MAP_KEY))
+    findings = sr.load_findings(files.write("report.md", report_text))
+    return sr.score(key, findings, parents=sr.load_screen_maps([map_dir()]))
+
+
+class ScreenMapTests(unittest.TestCase):
+    def test_reads_regions_and_parents_from_the_text_block_only(self):
+        parents = sr.load_screen_maps([map_dir()])
+        self.assertEqual(parents["order-row"], {"order-list"})
+        self.assertEqual(parents["orders-page"], set())
+        self.assertEqual(parents["basket-summary"], {"payment-panel"})
+        self.assertNotIn("not-a-region", parents)
+        self.assertNotIn("readme-region", parents)
+        self.assertNotIn("region-id", parents)
+        self.assertEqual(sr.ancestors_of({"order-cell"}, parents), {"order-row", "order-list", "orders-page"})
+
+    def test_region_under_two_parents_takes_both_ancestries(self):
+        files = Files()
+        a = files.write("a.md", "```text\nroot | - | none | x | R.\nshared | root | none | x | S.\n```\n")
+        b = files.write("b.md", "```text\nother | - | none | x | O.\nshared | other | none | x | S.\n```\n")
+        parents = sr.load_screen_maps([a, b])
+        self.assertEqual(sr.ancestors_of({"shared"}, parents), {"root", "other"})
+
+    def test_a_map_without_a_region_line_is_an_input_error(self):
+        files = Files()
+        with self.assertRaises(sr.InputError):
+            sr.load_screen_maps([files.write("empty.md", "# No block here\n")])
+        with self.assertRaises(sr.InputError):
+            sr.load_screen_maps([Files().dir])
+
+    def test_without_a_map_a_child_region_matches_nothing(self):
+        files = Files()
+        key = sr.load_key(files.write("key.md", MAP_KEY))
+        findings = sr.load_findings(files.write("report.md", report(row(rule="UX-10", region="`order-filter`"))))
+        result = sr.score(key, findings)
+        self.assertEqual(outcome(result, "D5")["outcome"], "missed")
+        self.assertEqual([u["finding"] for u in result["unmatched"]], [1])
+
+    def test_a_child_region_matches_the_defect_on_its_ancestor(self):
+        result = run_mapped(report(row(rule="UX-10", region="`order-filter`")))
+        self.assertEqual(outcome(result, "D5")["outcome"], "review")
+
+    def test_an_ancestor_match_that_cites_another_rule_names_the_ancestor(self):
+        result = run_mapped(report(row(rule="UX-9", region="`order-filter`")))
+        entry = outcome(result, "D5")["needs_judgment"][0]
+        self.assertIn("through ancestor order-list", entry["why"])
+
+    def test_the_cited_rule_decides_among_ancestor_matches(self):
+        result = run_mapped(report(row(rule="UX-3", region="`order-cell`")))
+        self.assertEqual(outcome(result, "D3")["outcome"], "review")
+        self.assertEqual(outcome(result, "D5")["outcome"], "missed")
+
+    def test_an_exact_region_counts_before_an_enclosing_one(self):
+        # The finding cites D5's rule, but D2 and D3 name its region exactly: the exact
+        # count decides before the rule, and D3's fewer regions break the tie with D2.
+        result = run_mapped(report(row(rule="UX-10", region="`order-row`")))
+        self.assertEqual(outcome(result, "D3")["outcome"], "needs judgment")
+        self.assertEqual(outcome(result, "D5")["outcome"], "missed")
+
+    def test_regions_through_ancestors_break_a_tie_on_exact_regions(self):
+        # D1 and D2 each name one of the finding's regions exactly and share no other, so
+        # D1's fewer regions break the tie; D4 shares basket-summary only through its
+        # payment-panel and ranks below both.
+        result = run_mapped(report(row(rule="UX-9", region="`toolbar`, `basket-summary`")))
+        self.assertEqual(outcome(result, "D1")["outcome"], "needs judgment")
+        self.assertEqual(outcome(result, "D2")["outcome"], "missed")
+        # order-cell lies inside D3's and D2's order-row: D2 shares basket-summary exactly
+        # and order-row through order-cell, two regions, so it outranks D4, which shares
+        # basket-summary only through its payment-panel.
+        result = run_mapped(report(row(rule="UX-9", region="`order-cell`, `basket-summary`")))
+        self.assertEqual(outcome(result, "D2")["outcome"], "needs judgment")
+        self.assertEqual(outcome(result, "D4")["outcome"], "missed")
+
+    def test_one_exact_region_outranks_two_enclosing_ones(self):
+        # D1 names toolbar exactly; D2 encloses both order-cell and basket-item, two
+        # regions through ancestors and none exact. Exact regions count first.
+        result = run_mapped(report(row(rule="UX-12", region="`toolbar`, `order-cell`, `basket-item`")))
+        self.assertEqual(outcome(result, "D1")["outcome"], "needs judgment")
+        self.assertEqual(outcome(result, "D2")["outcome"], "missed")
+
+
+def run_judged(report_text: str, key_text: str = None, accept=None, reject=None, settled=False) -> dict:
+    files = Files()
+    key = sr.load_key(files.write("key.md", key_text or MAP_KEY))
+    findings = sr.load_findings(files.write("report.md", report_text))
+    return sr.score(key, findings, accept=accept, reject=reject, settled=settled, parents=sr.load_screen_maps([map_dir()]))
+
+
+# D2 names basket-summary only, so a finding on order-row matches D3 exactly and D5 through order-list.
+SINGLE_KEY = MAP_KEY.replace("- Regions: order-row, basket-summary", "- Regions: basket-summary")
+ON_ROW = report(row(rule="UX-10", region="`order-row`", element="the selected order's second copy"))
+
+
+class FallThroughTests(unittest.TestCase):
+    def test_a_rejected_exact_match_falls_to_the_ancestor_match_and_is_credited(self):
+        before = run_judged(ON_ROW, SINGLE_KEY)
+        self.assertEqual(outcome(before, "D3")["outcome"], "needs judgment")
+        self.assertEqual(outcome(before, "D5")["outcome"], "missed")
+        after = run_judged(ON_ROW, SINGLE_KEY, reject=[(1, "D3")])
+        self.assertEqual(outcome(after, "D3")["outcome"], "missed")
+        self.assertEqual(outcome(after, "D3")["rejected"], [1])
+        self.assertEqual(outcome(after, "D5")["outcome"], "review")
+        self.assertEqual(outcome(after, "D5")["credited"], [1])
+        self.assertEqual(after["unmatched"], [])
+
+    def test_a_chain_of_two_rejections(self):
+        first = run_judged(ON_ROW, reject=[(1, "D3")])
+        entry = outcome(first, "D2")["needs_judgment"][0]
+        self.assertIn("after rejection for D3", entry["why"])
+        self.assertEqual(outcome(first, "D5")["outcome"], "missed")
+        second = run_judged(ON_ROW, reject=[(1, "D3"), (1, "D2")])
+        self.assertEqual(outcome(second, "D5")["outcome"], "review")
+        self.assertEqual((outcome(second, "D2")["rejected"], outcome(second, "D3")["rejected"]), ([1], [1]))
+
+    def test_settled_reaches_the_same_fixed_point(self):
+        chained = run_judged(ON_ROW, reject=[(1, "D3"), (1, "D2")])
+        settled = run_judged(ON_ROW, settled=True)
+        self.assertEqual(settled["summary"], chained["summary"])
+        self.assertEqual(outcome(settled, "D5")["credited"], [1])
+        self.assertEqual(settled["unmatched"], [])
+
+    def test_a_finding_with_no_match_left_becomes_unmatched(self):
+        result = run_judged(report(row(rule="UX-9", region="`order-filter`")), settled=True)
+        self.assertEqual(outcome(result, "D5")["outcome"], "missed")
+        self.assertEqual([u["finding"] for u in result["unmatched"]], [1])
+
+    def test_an_accept_applies_to_the_entry_a_rejection_opens(self):
+        result = run_judged(ON_ROW, accept=[(1, "D2")], reject=[(1, "D3")])
+        self.assertEqual(outcome(result, "D2")["accepted"], [1])
+        self.assertEqual(outcome(result, "D5")["outcome"], "missed")
+
+    def test_a_bare_accept_of_a_rejected_finding_must_name_its_defect(self):
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, accept=[(1, None)], reject=[(1, "D3")])
+        result = run_judged(ON_ROW, accept=[(1, "d2")], reject=[(1, "D3")])
+        self.assertEqual(outcome(result, "D2")["accepted"], [1])
+
+    def test_an_accept_cannot_name_an_entry_only_settled_would_open(self):
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, accept=[(1, "D2")], settled=True)
+
+    def test_a_defect_the_finding_has_not_reached_cannot_be_rejected(self):
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, reject=[(1, "D5")])
+        with self.assertRaises(sr.InputError):
+            run_judged(ON_ROW, accept=[(1, "D5")])
+
+
 TIED_KEY = KEY.replace("- Regions: order-row, basket-summary", "- Regions: order-row").replace("- Rule: UX-3", "- Rule: UX-12")
 TIED = report(row(rule="UX-12", region="`order-row`"))
 
@@ -491,6 +691,29 @@ class CommandTests(unittest.TestCase):
         self.assertIn("claim a check the repository does not have, counted as review: #1.", other.stdout)
         both = self.cli(self.key, report_text, "--checks", "overlap", "--checks-unavailable")
         self.assertEqual(both.returncode, 2)
+
+    def test_screen_map_option(self):
+        key = self.files.write("mkey.md", MAP_KEY)
+        report_text = self.files.write("r4.md", report(row(rule="UX-10", region="`order-filter`")))
+        plain = self.cli(key, report_text)
+        self.assertIn("| D5 | UX-10 | order-list | missed | - | - |", plain.stdout)
+        mapped = self.cli(key, report_text, "--screen-map", map_dir())
+        self.assertEqual(mapped.returncode, 0, mapped.stderr)
+        self.assertIn("| D5 | UX-10 | order-list | review | #1 | - |", mapped.stdout)
+        absent = self.cli(key, report_text, "--screen-map", os.path.join(self.files.dir, "absent.md"))
+        self.assertEqual(absent.returncode, 2)
+
+    def test_redirected_output_is_utf8_whatever_the_locale(self):
+        text = "\u0192\u012b\u0140\u1e17\u015f \u0140\u01ff\u0159\u1e17\u1e3f"
+        report_text = self.files.write("r5.md", report(row(rule="M3-3", region="`empty-message`", element=text)))
+        out_path = os.path.join(self.files.dir, "score.md")
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        env["PYTHONIOENCODING"] = "cp1252"
+        with open(out_path, "wb") as out:
+            done = subprocess.run([sys.executable, SCRIPT, self.key, report_text], stdout=out, stderr=subprocess.PIPE, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(out_path, encoding="utf-8") as fh:
+            self.assertIn(text, fh.read())
 
     def test_missing_file_exits_2(self):
         out = self.cli(self.key, os.path.join(self.files.dir, "absent.md"))

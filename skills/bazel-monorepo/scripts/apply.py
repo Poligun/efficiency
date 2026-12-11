@@ -13,10 +13,14 @@ agent to fill (the adoption record uses several).
 The convention documents under ../references/ are copied into the
 target's docs/conventions/, filtered by feature, with a README index.
 
+`--screenshots` and `--catalog` are TypeScript features: the screenshot
+suite and the message catalog. Each needs `--typescript`, as `--proto`
+needs a language to generate code for.
+
 Usage:
   python3 apply.py --target DIR --name NAME --env-prefix PREFIX
-                   [--rust] [--proto] [--typescript] [--hooks] [--claude]
-                   [--main-branch main] [--force] [--dry-run]
+                   [--rust] [--proto] [--typescript] [--screenshots] [--catalog]
+                   [--hooks] [--claude] [--main-branch main] [--force] [--dry-run]
 
 Exit: 0 on success, 1 when a target file exists and --force is not given.
 """
@@ -35,7 +39,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES = os.path.join(HERE, "..", "templates")
 REFERENCES = os.path.join(HERE, "..", "references")
 
-FEATURES = ("rust", "proto", "typescript", "hooks", "claude")
+FEATURES = ("rust", "proto", "typescript", "screenshots", "catalog", "hooks", "claude")
+
+# Features that only make sense on top of TypeScript.
+TYPESCRIPT_FEATURES = ("screenshots", "catalog")
 
 # Which convention documents a target repository receives, by feature.
 # `core` documents always apply.
@@ -205,6 +212,16 @@ def apply(target: str, selected: set[str], values: dict[str, str], force: bool, 
     return [write(target, relative, content, dry_run, executable) for relative, content, executable in files]
 
 
+def feature_error(selected: set[str]) -> str | None:
+    """Why the selected features cannot be applied together, or None when they can."""
+    if "proto" in selected and not ({"rust", "typescript"} & selected):
+        return "--proto needs --rust or --typescript to generate code for"
+    for feature in TYPESCRIPT_FEATURES:
+        if feature in selected and "typescript" not in selected:
+            return f"--{feature} is a TypeScript feature and needs --typescript"
+    return None
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target", required=True, help="the repository to write into")
@@ -228,8 +245,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
     selected = {feature for feature in FEATURES if getattr(args, feature)}
-    if "proto" in selected and not ({"rust", "typescript"} & selected):
-        print("apply: --proto needs --rust or --typescript to generate code for", file=sys.stderr)
+    refusal = feature_error(selected)
+    if refusal is not None:
+        print(f"apply: {refusal}", file=sys.stderr)
         return 1
     values = {
         "name": args.name,

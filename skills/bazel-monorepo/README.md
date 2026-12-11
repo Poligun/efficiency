@@ -17,8 +17,9 @@ bazel-monorepo/
 │                       an ID, its reason, the rejected alternatives and when it applies;
 │                       decisions.md is the generated one-page index
 ├── templates/          the files that implement the set, one directory per feature
-│                       (core, rust, proto, typescript, hooks, claude, and compound
-│                       directories such as proto+rust); conditional blocks and a few
+│                       (core, rust, proto, typescript, screenshots, catalog, hooks,
+│                       claude, and compound directories such as proto+rust);
+│                       conditional blocks and a few
 │                       placeholders make one template serve every feature combination
 ├── scripts/            apply.py lays the templates into a target; build_index.py
 │                       regenerates the index; scrub_check.py fails on any term the
@@ -31,8 +32,21 @@ bazel-monorepo/
 
 ```
 python3 skills/bazel-monorepo/scripts/apply.py --target <repo> --name <module> --env-prefix <PREFIX> \
-    --rust --proto --typescript --hooks --claude
+    --rust --proto --typescript --screenshots --catalog --hooks --claude
 ```
+
+`--screenshots` and `--catalog` are optional TypeScript features. The
+first adds a screenshot suite: a state table per surface, a
+`screenshot_test` macro that compares each state with a committed golden
+in a pinned Chromium, an update target, and goldens under
+`__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png`.
+The suite's only host is Windows x64, where the gating goldens are
+captured. That host lies outside the Linux and macOS hosts the rest of
+the package supports, and on those supported hosts the suite is skipped.
+The second adds a message catalog: a
+`messages_catalog` macro that extracts the English catalog from the
+`defineMessages` declarations, a target that writes it back, and a test
+that fails while the committed file is out of date.
 
 Then, in the target: `tools/setup.sh`, `bazel build //...`,
 `bazel test //...`. The target receives the convention documents under

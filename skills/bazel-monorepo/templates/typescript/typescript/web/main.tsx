@@ -8,6 +8,9 @@ import { createRoot } from "react-dom/client";
 
 import "./app.css";
 import { App } from "./app";
+{{#if catalog}}
+import { Localized } from "./lang/lang";
+{{/if}}
 
 const container = document.getElementById("root");
 if (container === null) {
@@ -15,6 +18,13 @@ if (container === null) {
 }
 createRoot(container).render(
   <StrictMode>
+{{#if catalog}}
+    <Localized locale="en">
+      <App name="world" />
+    </Localized>
+{{/if}}
+{{#if !catalog}}
     <App name="world" />
+{{/if}}
   </StrictMode>,
 );

@@ -37,11 +37,29 @@ to drift. Type checking runs against the app's `ts_config` target, passed as
 //typescript:tsconfig_base; a deeper package names the app root's target). Symbolic macros cannot glob, so the
 `glob()` stays at the call site. Every list attribute is
 `configurable = False`; no TypeScript target needs a `select()`.
+{{#if screenshots}}
+
+`screenshot_test` is a ts_test whose run is the app's browser project: it
+captures every row of a surface's state table and compares each capture
+against the committed golden (docs/conventions/typescript.md, TS-11). It
+yields `<name>` (the comparison, part of `bazel test //...` on a host with a
+pinned browser), `<name>_update` (`bazel run`, which writes the host's
+goldens into the source tree) and the same `_types`, `_eslint_test` and
+`_format_test` over its own files.
+{{/if}}
 """
 
+{{#if screenshots}}
+load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_library = "js_library", _js_run_devserver = "js_run_devserver", _js_test = "js_test")
+{{/if}}
+{{#if !screenshots}}
 load("@aspect_rules_js//js:defs.bzl", _js_library = "js_library", _js_run_devserver = "js_run_devserver", _js_test = "js_test")
+{{/if}}
 load("@aspect_rules_ts//ts:defs.bzl", _ts_project = "ts_project")
 load("@npm//typescript:vite/package_json.bzl", vite_bin = "bin")
+{{#if screenshots}}
+load("//tools/chromium:defs.bzl", "chromium_hosts")
+{{/if}}
 load(":linters.bzl", "eslint_test")
 
 _PRETTIER_CONFIG = "//typescript:prettier_config"
@@ -337,3 +355,132 @@ Yields `<name>` (the `dist/` output directory from `vite build`) and
         ),
     },
 )
+{{#if screenshots}}
+
+_CHROMIUM = "//tools/chromium:chromium"
+_CHROMIUM_FILES = "//tools/chromium:chromium_files"
+_SUITE_SUFFIX = "_screenshots_test.tsx"
+
+def _screenshot_run(name, srcs, config):
+    """What the comparison and the update share: the launcher, its arguments, the browser and the environment.
+
+    The launcher is ts_test's, started in the app's package with the app's
+    second Vite project, vitest.browser.config.ts, and the suite files as
+    filters. The state tables beside them are imported, never run. The
+    browser stays where the archive put it: rules_js would copy every data
+    file into the output tree, and the shell is hundreds of megabytes that
+    only need to be reachable through runfiles.
+    """
+    suites = [src for src in srcs if src.name.endswith(_SUITE_SUFFIX)]
+    if not suites:
+        fail("screenshot_test %s: srcs holds no *%s file" % (name, _SUITE_SUFFIX))
+    app_package, filters = _vitest_filters("screenshot_test", name, config, suites)
+    return dict(
+        args = ["--package", app_package, "--config", "vitest.browser.config.ts"] + filters,
+        chdir = app_package,
+        data = [":" + name + "_lib", config, _VITEST_RUNNER, _CHROMIUM, _CHROMIUM_FILES],
+        entry_point = _VITEST_RUNNER,
+        env = {
+            # The browser's runfiles path, which the browser project joins
+            # onto the runfiles root and launches by path.
+            "SCREENSHOT_CHROMIUM": "$(rlocationpath %s)" % _CHROMIUM,
+            # The app's package: the Vitest root the goldens' paths start at.
+            "SCREENSHOT_APP": app_package,
+            # The suite's package, whose stale goldens a full update removes.
+            "SCREENSHOT_SUITE": native.package_name(),
+        },
+        no_copy_to_bin = [_CHROMIUM, _CHROMIUM_FILES],
+        target_compatible_with = chromium_hosts(),
+    )
+
+def _screenshot_test_impl(name, visibility, srcs, deps, goldens, config, tsconfig, size, tags):
+    _js_library(
+        name = name + "_lib",
+        srcs = srcs,
+        deps = deps,
+        testonly = True,
+        visibility = visibility,
+    )
+    _types(name, visibility, srcs, deps, tsconfig, False, True)
+    _lint_targets(name, srcs, True)
+
+    run = _screenshot_run(name, srcs, config)
+    test = dict(run)
+    test["data"] = run["data"] + goldens
+    test["env"] = dict(
+        run["env"],
+        # Vitest's CI semantics: a missing golden fails rather than being
+        # written, so goldens enter the tree only through the update target.
+        CI = "true",
+        # A browser run measures no coverage: the harness's Node side has
+        # unit tests of its own, and an empty COVERAGE_DIR switches the
+        # launcher's report off, as it does for the format tests.
+        COVERAGE_DIR = "",
+    )
+    _js_test(
+        name = name,
+        size = size,
+        tags = tags,
+        visibility = visibility,
+        **test
+    )
+
+    update = dict(run)
+    update["env"] = dict(run["env"], SCREENSHOT_UPDATE = "1")
+    _js_binary(
+        name = name + "_update",
+        tags = ["manual"],
+        # The suite's fixtures are testonly, as its test may use.
+        testonly = True,
+        visibility = visibility,
+        **update
+    )
+
+screenshot_test = macro(
+    implementation = _screenshot_test_impl,
+    doc = """A surface's screenshot suite: the comparison, the update target and the checks over its sources.
+
+Yields `<name>` (a js_test comparing every state of the table against the
+host's goldens, incompatible on a host without a pinned browser),
+`<name>_update` (`bazel run` rewrites the host's goldens in the source
+tree) and `<name>_types`, `<name>_eslint_test` and `<name>_format_test`
+over `srcs`.""",
+    attrs = {
+        "srcs": attr.label_list(
+            mandatory = True,
+            configurable = False,
+            doc = "The `<surface>_screenshots_test.tsx` suite files and the `<surface>_states.tsx` tables they run.",
+        ),
+        "deps": attr.label_list(
+            default = [],
+            configurable = False,
+            doc = "The libraries the tables render, //typescript/screenshots, and the packages the files import.",
+        ),
+        "goldens": attr.label_list(
+            default = [],
+            configurable = False,
+            doc = "The committed goldens: `glob([\"__screenshots__/**\"], allow_empty = True)` at the call site.",
+        ),
+        "config": attr.label(
+            mandatory = True,
+            configurable = False,
+            doc = "The app's browser project: a js_library over its vitest.browser.config.ts.",
+        ),
+        "tsconfig": attr.label(
+            mandatory = True,
+            configurable = False,
+            doc = "The app's ts_config target.",
+        ),
+        "size": attr.string(
+            default = "medium",
+            configurable = False,
+            doc = "Bazel test size; a browser launch and a few captures fit medium.",
+        ),
+        "tags": attr.string_list(
+            default = [],
+            configurable = False,
+            doc = "Bazel test tags.",
+        ),
+    },
+)
+{{/if}}

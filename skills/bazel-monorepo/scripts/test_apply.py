@@ -14,6 +14,7 @@ Run:  python3 test_apply.py   (stdlib only)
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 import tempfile
@@ -27,6 +28,33 @@ import build_index  # noqa: E402
 import scrub_check  # noqa: E402
 
 VALUES = {"name": "demo", "ENV_PREFIX": "DEMO", "main_branch": "main", "date": "2026-01-01"}
+
+# The SHA-256 of every file a TypeScript-only apply writes, taken from the
+# templates before the screenshot and catalog features joined. The three
+# manifests carry the features' packages (one lockfile serves every
+# combination) and the convention documents describe the features, so
+# those are left out. A deliberate change to a TypeScript template rewrites
+# the pin with `python test_apply.py --repin`.
+PIN = os.path.join(HERE, "testdata", "typescript_only.sha256")
+UNPINNED = {"typescript/package.json", "typescript/pnpm-lock.yaml", "typescript/knip.jsonc"}
+
+
+def typescript_only_digests() -> dict[str, str]:
+    """Path to SHA-256 for the files of a TypeScript-only apply the pin covers."""
+    digests = {}
+    for relative, content, _ in apply.render_all({"typescript"}, VALUES):
+        relative = relative.replace(os.sep, "/")
+        if relative in UNPINNED or relative.startswith("docs/conventions/"):
+            continue
+        digests[relative] = hashlib.sha256(content).hexdigest()
+    return digests
+
+
+def write_pin() -> None:
+    os.makedirs(os.path.dirname(PIN), exist_ok=True)
+    with open(PIN, "w", encoding="utf-8", newline="\n") as handle:
+        for relative, digest in sorted(typescript_only_digests().items()):
+            handle.write(f"{digest}  {relative}\n")
 
 
 class RenderTest(unittest.TestCase):
@@ -118,6 +146,158 @@ class ApplyTest(unittest.TestCase):
             self.assertEqual(os.listdir(target), [])
 
 
+def read(target: str, *parts: str) -> str:
+    with open(os.path.join(target, *parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def applied(selected: set[str]) -> tempfile.TemporaryDirectory:
+    """A temporary directory holding a fresh apply of `selected`."""
+    target = tempfile.TemporaryDirectory()
+    apply.apply(target.name, selected, VALUES, force=False, dry_run=False)
+    return target
+
+
+class TypeScriptFeatureTest(unittest.TestCase):
+    """The screenshot suite and the message catalog, alone, together and with the rest."""
+
+    SCREENSHOT_FILES = (
+        ("tools", "chromium", "BUILD.bazel"),
+        ("tools", "chromium", "defs.bzl"),
+        ("typescript", "screenshots", "screenshots.tsx"),
+        ("typescript", "screenshots", "browser_config.ts"),
+        ("typescript", "screenshots", "goldens.ts"),
+        ("typescript", "screenshots", "sizes", "sizes.ts"),
+        ("typescript", "web", "vitest.browser.config.ts"),
+        ("typescript", "web", "screenshots", "greeting_states.tsx"),
+        ("typescript", "web", "screenshots", "greeting_screenshots_test.tsx"),
+    )
+    CATALOG_FILES = (
+        ("tools", "typescript", "catalog.bzl"),
+        ("typescript", "web", "lang", "en.json"),
+        ("typescript", "web", "lang", "lang.tsx"),
+        ("typescript", "web", "lang", "BUILD.bazel"),
+    )
+
+    def test_each_needs_typescript(self) -> None:
+        self.assertIn("--typescript", apply.feature_error({"screenshots"}) or "")
+        self.assertIn("--typescript", apply.feature_error({"catalog", "rust"}) or "")
+        self.assertIsNone(apply.feature_error({"typescript", "screenshots", "catalog"}))
+        self.assertIn("--proto", apply.feature_error({"proto"}) or "")
+        self.assertEqual(apply.main(["--target", "unused", "--name", "n", "--env-prefix", "N", "--catalog"]), 1)
+
+    def test_typescript_alone_renders_as_before_the_features(self) -> None:
+        with open(PIN, encoding="utf-8") as handle:
+            pinned = dict(reversed(line.split()) for line in handle if line.strip())
+        self.assertEqual(typescript_only_digests(), pinned)
+
+    def test_feature_directories_follow_selection(self) -> None:
+        self.assertNotIn("screenshots", apply.feature_dirs({"typescript"}))
+        self.assertNotIn("catalog", apply.feature_dirs({"typescript"}))
+        self.assertIn("screenshots", apply.feature_dirs({"typescript", "screenshots"}))
+        self.assertIn("catalog", apply.feature_dirs({"typescript", "catalog"}))
+
+    def test_typescript_alone_carries_neither_feature(self) -> None:
+        with applied({"typescript"}) as target:
+            for parts in self.SCREENSHOT_FILES + self.CATALOG_FILES:
+                self.assertFalse(os.path.exists(os.path.join(target, *parts)), parts)
+            defs = read(target, "tools", "typescript", "defs.bzl")
+            self.assertNotIn("screenshot_test", defs)
+            self.assertNotIn("_js_binary", defs)
+            module = read(target, "MODULE.bazel")
+            self.assertNotIn("chromium_headless_shell_win64", module)
+            self.assertNotIn("bazel_skylib", module)
+            self.assertNotIn("--enable_runfiles", read(target, ".bazelrc"))
+            greeting = read(target, "typescript", "web", "greeting", "greeting.tsx")
+            self.assertIn("return `Hello, ${trimmed}!`;", greeting)
+            self.assertNotIn("react-intl", greeting)
+            # The one lockfile serves every combination, so the packages are
+            # in the manifest and knip is told they are unused.
+            manifest = read(target, "typescript", "package.json")
+            for package in ("@vitest/browser-playwright", "playwright", "react-intl", "@formatjs/cli"):
+                self.assertIn(f'"{package}"', manifest)
+            knip = read(target, "typescript", "knip.jsonc")
+            self.assertIn('"react-intl"', knip)
+            self.assertIn('"@vitest/browser-playwright"', knip)
+
+    def test_screenshots_lay_the_suite_and_wire_it(self) -> None:
+        with applied({"typescript", "screenshots"}) as target:
+            for parts in self.SCREENSHOT_FILES:
+                self.assertTrue(os.path.exists(os.path.join(target, *parts)), parts)
+            for parts in self.CATALOG_FILES:
+                self.assertFalse(os.path.exists(os.path.join(target, *parts)), parts)
+            defs = read(target, "tools", "typescript", "defs.bzl")
+            self.assertIn("screenshot_test = macro(", defs)
+            self.assertIn('load("//tools/chromium:defs.bzl", "chromium_hosts")', defs)
+            self.assertIn('name = name + "_update"', defs)
+            module = read(target, "MODULE.bazel")
+            self.assertIn('name = "chromium_headless_shell_win64"', module)
+            self.assertIn("sha256 = ", module)
+            self.assertIn("159.0.8154.6", module)
+            bazelrc = read(target, ".bazelrc")
+            self.assertIn("build:windows --enable_runfiles\n", bazelrc)
+            self.assertIn("test --nozip_undeclared_test_outputs\n", bazelrc)
+            web = read(target, "typescript", "web", "BUILD.bazel")
+            self.assertIn('name = "vitest_browser_config"', web)
+            self.assertNotIn("//typescript/web/lang", web)
+            suite = read(target, "typescript", "web", "screenshots", "BUILD.bazel")
+            self.assertIn("screenshot_test(", suite)
+            self.assertIn('"__screenshots__/**"', suite)
+            self.assertIn("exclude: [...configDefaults.exclude", read(target, "typescript", "web", "vite.config.ts"))
+            states = read(target, "typescript", "web", "screenshots", "greeting_states.tsx")
+            self.assertIn("export const SURFACE: Surface", states)
+            self.assertNotIn("Localized", states)
+            goldens = read(target, "typescript", "screenshots", "goldens.ts")
+            self.assertIn("return `${formFactor}/${scheme}/${locale}/${state}`;", goldens)
+            knip = read(target, "typescript", "knip.jsonc")
+            self.assertIn('"web/vitest.browser.config.ts"', knip)
+            self.assertNotIn('"@vitest/browser-playwright"', knip)
+
+    def test_catalog_lays_the_macro_and_converts_the_example(self) -> None:
+        with applied({"typescript", "catalog"}) as target:
+            for parts in self.CATALOG_FILES:
+                self.assertTrue(os.path.exists(os.path.join(target, *parts)), parts)
+            for parts in self.SCREENSHOT_FILES:
+                self.assertFalse(os.path.exists(os.path.join(target, *parts)), parts)
+            catalog = read(target, "tools", "typescript", "catalog.bzl")
+            self.assertIn("def messages_catalog(", catalog)
+            self.assertIn("write_source_files(", catalog)
+            self.assertIn("diff_test(", catalog)
+            module = read(target, "MODULE.bazel")
+            self.assertIn('bazel_dep(name = "bazel_skylib", version = "1.9.2")', module)
+            self.assertNotIn("chromium_headless_shell_win64", module)
+            greeting = read(target, "typescript", "web", "greeting", "greeting.tsx")
+            self.assertIn('id: "greeting.page.title.heading"', greeting)
+            self.assertIn("defineMessages<{ title: { name: string } }>", greeting)
+            self.assertNotIn("Hello, ${", greeting)
+            # The committed catalog is what the extraction writes for the
+            # example: one message, ids sorted, two-space JSON.
+            self.assertEqual(
+                read(target, "typescript", "web", "lang", "en.json"),
+                '{\n  "greeting.page.title.heading": "Hello, {name}!"\n}\n',
+            )
+            self.assertIn('name = "messages"', read(target, "typescript", "web", "lang", "BUILD.bazel"))
+            self.assertIn('"//typescript/web/lang"', read(target, "typescript", "web", "BUILD.bazel"))
+            self.assertIn("<Localized locale=\"en\">", read(target, "typescript", "web", "main.tsx"))
+            self.assertNotIn('"react-intl"', read(target, "typescript", "knip.jsonc"))
+
+    def test_every_feature_together_is_clean(self) -> None:
+        with applied(set(apply.FEATURES)) as target:
+            for parts in self.SCREENSHOT_FILES + self.CATALOG_FILES:
+                self.assertTrue(os.path.exists(os.path.join(target, *parts)), parts)
+            states = read(target, "typescript", "web", "screenshots", "greeting_states.tsx")
+            self.assertIn('import { Localized } from "../lang/lang";', states)
+            self.assertIn('"//typescript/web/lang"', read(target, "typescript", "web", "screenshots", "BUILD.bazel"))
+            agents = read(target, "AGENTS.md")
+            self.assertIn("screenshots_update", agents)
+            self.assertIn("//typescript/web/lang:messages", agents)
+            # The rest of the module is untouched by the two features.
+            module = read(target, "MODULE.bazel")
+            self.assertIn('bazel_dep(name = "rules_rust"', module)
+            self.assertIn('bazel_dep(name = "aspect_rules_js", version = "3.4.1")', module)
+            self.assertEqual(scrub_check.scan(target, []), [])
+
+
 class PreflightTest(unittest.TestCase):
     def test_collision_leaves_the_target_untouched(self) -> None:
         with tempfile.TemporaryDirectory() as target:
@@ -188,4 +368,8 @@ class PackageTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if "--repin" in sys.argv:
+        write_pin()
+        print(f"wrote {PIN}")
+    else:
+        unittest.main()

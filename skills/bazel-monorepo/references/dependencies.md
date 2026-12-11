@@ -9,8 +9,8 @@ documents.
 
 Each ruleset (`bazel_dep`), toolchain (Rust, LLVM, the Linux sysroots,
 uv, the Python interpreter, Node, pnpm), third-party package
-(`crate.spec`, `pyproject.toml`, `package.json`), service archive
-(`http_archive` with the publisher's checksum) and container base image
+(`crate.spec`, `pyproject.toml`, `package.json`), service or browser
+archive (`http_archive` with the publisher's checksum) and container base image
 (by digest) is an exact version or a caret range resolved into a
 committed lockfile. Nothing floats. A new kind of pin names, in the same
 change, the mechanism that will move it.
@@ -47,13 +47,26 @@ are reviewed. The sets this layout starts with, each with its trigger:
 | Python minor | `requires-python`, the interpreter toolchain and release date in `MODULE.bazel`, `python_version` in `.bazelrc`; then `uv lock` | a new CPython minor the ruleset ships |
 | Rust edition | `rust.toolchain(edition)` and `rustfmt.toml` | an edition move, by hand |
 | TypeScript 7 | typescript stays on 6.x | typescript-eslint supports the native compiler |
-| Vite 8 | vite stays on 7 | the Bazel-sandbox bundler issue in rules_js closes |
+| Vite 8 | vite stays on 7 | the Bazel-sandbox bundler issue in rules_js closes; with the screenshot suite, the move also carries a pnpm patch (below) |
+| Vitest set | vitest, @vitest/coverage-v8, @vitest/browser-playwright | a Vitest release; each package requires the others' exact version |
+| Playwright and Chromium | `playwright` in `package.json`; the headless-shell archives' revision, URL and digest in `MODULE.bazel` | a playwright release; the revision is the one playwright-core's `browsers.json` names for it |
 | mypy 2 | mypy stays below 2 | rules_py 2.x lands (the uv hub gains the free-threaded ABI constraint) |
 | Node and pnpm | versions must exist in rules_nodejs's and rules_js's mirrored tables | a release inside the tables, or a bump with an integrity value |
 
 Record a new set in this table, in the manifest comment beside the pin,
 and in the update tool's grouping configuration where one exists, so the
 three agree by construction.
+
+The Vite 8 move has one more consequence where the screenshot suite
+exists (typescript.md TS-13). Vite 7 binds a server's configured host and
+nothing else. Vite 8 first probes the port on the wildcard addresses
+`0.0.0.0` and `::`, and on Windows a listen on a wildcard address makes
+the firewall prompt for the `node.exe` that made it, once for every copy
+of Node that Bazel lays out. The move therefore adds a pnpm patch
+(`patchedDependencies` in `pnpm-workspace.yaml`, the patch file in
+`npm_translate_lock`'s `data`) that makes Vite probe only the literal
+loopback address the suite's server binds, with a test that records the
+server's listens and asserts that address alone.
 
 ## DE-4. Routine bumps and proposals
 

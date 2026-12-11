@@ -1,0 +1,44 @@
+# The browser the screenshot suites drive (docs/conventions/typescript.md,
+# TS-13): Chromium's headless shell, fetched as an archive in MODULE.bazel
+# and selected here by host. A suite reaches the binary through runfiles and
+# launches it by path, so Playwright's own browser directory is never read
+# and nothing is downloaded at test time.
+#
+# The package pins one host, Windows x64, where the gating goldens are
+# captured and compared. On any other host the aliases resolve to an empty
+# filegroup and every screenshot_test is incompatible (defs.bzl), so
+# `bazel test //...` skips it with Bazel's incompatible-target note. Adding a
+# host means an archive in MODULE.bazel, a config_setting below and a
+# branch in each select here and in defs.bzl.
+package(default_visibility = ["//visibility:public"])
+
+config_setting(
+    name = "windows_x64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
+
+filegroup(
+    name = "unsupported",
+    srcs = [],
+)
+
+# The executable, for a test's environment through $(rlocationpath).
+alias(
+    name = "chromium",
+    actual = select({
+        ":windows_x64": "@chromium_headless_shell_win64//:chrome-headless-shell.exe",
+        "//conditions:default": ":unsupported",
+    }),
+)
+
+# The tree beside the executable: the libraries and resources it loads.
+alias(
+    name = "chromium_files",
+    actual = select({
+        ":windows_x64": "@chromium_headless_shell_win64//:files",
+        "//conditions:default": ":unsupported",
+    }),
+)

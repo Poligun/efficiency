@@ -1,0 +1,80 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_config")
+load("//tools/typescript:defs.bzl", "ts_library", "ts_test")
+
+# The shared screenshot tooling (docs/conventions/typescript.md, TS-11).
+# The page side is the harness a surface's state table runs through
+# (screenshots.tsx), the golden names, the table's rule and the stilling;
+# the Node side is the browser project an app's vitest.browser.config.ts
+# applies (browser_config.ts), with the run's settings, the port probe, the
+# browser command and the reporter around a run. The sizes are a package of
+# their own, sizes/, which imports nothing. The macro that runs a suite is
+# screenshot_test in //tools/typescript:defs.bzl.
+
+# Node's types for the Node side; the page side type-checks under the same
+# settings, which the base's DOM library already covers.
+ts_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//typescript/screenshots:__subpackages__"],
+    deps = ["//typescript:tsconfig_base"],
+)
+
+ts_library(
+    name = "screenshots",
+    srcs = [
+        "browser_commands.ts",
+        "browser_config.ts",
+        "goldens.ts",
+        "ports.ts",
+        "reporter.ts",
+        "run.ts",
+        "screenshots.tsx",
+        "still.ts",
+        "table.ts",
+    ],
+    tsconfig = ":tsconfig",
+    visibility = ["//typescript:__subpackages__"],
+    deps = [
+        "//typescript:node_modules/@types/node",
+        "//typescript:node_modules/@types/react",
+        "//typescript:node_modules/@types/react-dom",
+        "//typescript:node_modules/@vitest/browser-playwright",
+        "//typescript:node_modules/react",
+        "//typescript:node_modules/react-dom",
+        "//typescript:node_modules/vitest",
+        "//typescript/screenshots/sizes",
+    ],
+)
+
+# The unit tests' Vite config: Node, no DOM, no browser.
+js_library(
+    name = "vite_config",
+    srcs = ["vite.config.ts"],
+    visibility = ["//typescript/screenshots:__subpackages__"],
+    deps = [
+        "//typescript:node_modules/vitest",
+        "//typescript:package_json",
+    ],
+)
+
+# The Node side's unit tests: the golden names, the table's rule, the run's
+# decisions, the port probe and the reporter over its Files seam. The page
+# side runs only in a browser, under a suite.
+ts_test(
+    name = "screenshots_test",
+    srcs = [
+        "goldens_test.ts",
+        "ports_test.ts",
+        "reporter_test.ts",
+        "run_test.ts",
+        "table_test.ts",
+    ],
+    config = ":vite_config",
+    tsconfig = ":tsconfig",
+    deps = [
+        ":screenshots",
+        "//typescript:node_modules/@types/node",
+        "//typescript:node_modules/vitest",
+    ],
+)

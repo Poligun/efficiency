@@ -10,6 +10,9 @@ ts_library(
     deps = [
         "//typescript:node_modules/@types/react",
         "//typescript:node_modules/react",
+{{#if catalog}}
+        "//typescript:node_modules/react-intl",
+{{/if}}
     ],
 )
 
@@ -25,5 +28,8 @@ ts_test(
         "//typescript:node_modules/jsdom",
         "//typescript:node_modules/react",
         "//typescript:node_modules/vitest",
+{{#if catalog}}
+        "//typescript/web/lang",
+{{/if}}
     ],
 )

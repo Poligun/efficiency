@@ -45,7 +45,10 @@ Each is a pin in `MODULE.bazel` (dependencies.md).
 **Why.** A fresh Linux machine needs only Bazel; the first build downloads
 everything else. The claim is weaker on macOS, where the Rust link uses
 the host SDK, so that machine also needs the Xcode Command Line Tools.
-Windows hosts are unsupported.
+Windows hosts are unsupported, with one exception: the screenshot suite's
+only host is Windows x64 (typescript.md TS-13), which lies outside this
+supported set. On the supported hosts the suite is skipped; on Windows
+x64 it runs, and the rest of the gate there is untested as of 2026-12-10.
 
 **Consequence.** The first build on a fresh machine is slow. Changing a
 build setting (a lint flag) discards the analysis cache; expect one slow

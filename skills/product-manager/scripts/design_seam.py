@@ -4,14 +4,14 @@
 Both design checkers read the seam through this module: this skill's
 check_requirements.py, and the ux-designer skill's check_design_note.py, which imports it
 from the product-manager skill installed beside it. references/design-seam.md, section
-"Parsed lines", defines the lines the checkers read; this module is the reading rule that
-section states, so a change to either changes the other.
+"Parsed fields", defines the fields the checkers read; this module is the reading rule
+that section states, so a change to either changes the other.
 
 A field is a top-level list item, "- <Name>: <value>", outside fenced code blocks. Its
 value runs over the indented lines that follow it, joined with single spaces, and ends at
-a blank line, an unindented line, or an indented list item; a nested list item and its
-own continuation lines belong to no field. When a name appears twice, the first item
-counts.
+a blank line, an unindented line, or an indented list item, bulleted or ordered; a nested
+list item and its own continuation lines belong to no field. When a name appears twice,
+the first item counts, and fields() also returns the later ones so a checker can warn.
 
 Stdlib only.
 """
@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ITEM_RE = re.compile(r"^- (.*)$")
-NESTED_ITEM_RE = re.compile(r"^\s+[-*+] ")
+NESTED_ITEM_RE = re.compile(r"^\s+(?:[-*+]|\d{1,9}[.)])\s")
 NAME_RE = re.compile(r"^([^:`]+):(.*)$")
 BACKTICKED_RE = re.compile(r"`([^`]+)`")
 
@@ -79,15 +79,25 @@ def items(text: str) -> list[tuple[int, str]]:
     return found
 
 
-def fields(text: str) -> dict[str, Field]:
-    """The seam's fields by name, in file order; the first item of a name counts."""
+def fields(text: str) -> tuple[dict[str, Field], list[Field]]:
+    """The seam's fields by name, in file order, where the first item of a name counts;
+    and every later item that repeats a name, in file order."""
     out: dict[str, Field] = {}
+    repeats: list[Field] = []
     for number, item in items(text):
         m = NAME_RE.match(item)
         if m:
-            name = m.group(1).strip()
-            out.setdefault(name, Field(name, m.group(2).strip(), number))
-    return out
+            found = Field(m.group(1).strip(), m.group(2).strip(), number)
+            if found.name in out:
+                repeats.append(found)
+            else:
+                out[found.name] = found
+    return out, repeats
+
+
+def repeat_message(first: Field) -> str:
+    """The warning both checkers print for an item that repeats the field first."""
+    return f"field '{first.name}' repeats line {first.line}; the first counts"
 
 
 def backticked(value: str) -> list[str]:

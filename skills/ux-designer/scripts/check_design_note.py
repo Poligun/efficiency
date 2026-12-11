@@ -25,9 +25,10 @@ Checks on a design note:
   - every UX-<n> and M3-<n> cited is a rule heading in a guideline file
   - no "### <region-id>" screen heading names a region the structure pass marks "goes"
 With --seam, also (the seam is read through the product-manager skill's design_seam.py,
-so a field's indented continuation lines belong to it up to a nested list item; the
-"Form factors" field contributes only its backticked kebab-case names, so a backticked
-path on that line is ignored, and a Form factors field with no such name is a warning):
+so a field's indented continuation lines belong to it up to a nested list item, and a
+repeated field is a warning; the "Form factors" field contributes only its backticked
+kebab-case names, so a backticked path on that line is ignored, and a Form factors field
+with no such name is a warning):
   - every structure-pass scope is in the seam's vocabulary or "none"
   - the requirements path exists under the repository root (the seam directory's parent)
   - every structure-pass region other than a new one, every move or merge target and
@@ -43,8 +44,8 @@ Usage:
   python check_design_note.py docs/design/41-export-queue/design-note.md --seam .claude/design.md
   python check_design_note.py NOTE [--requirements REQ]   (no seam: guideline form factors)
 
-Exit: 0 clean (warnings may print) · 1 errors found · 2 usage or read error, or the
-product-manager skill is not installed beside this one.
+Exit: 0 clean (warnings may print) · 1 errors found · 2 usage or read error, or --seam
+given without the product-manager skill installed beside this one.
 Stdlib only.
 """
 
@@ -52,6 +53,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -61,25 +63,44 @@ from dataclasses import dataclass, field
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def seam_reader_dir() -> str | None:
-    """The product-manager skill's scripts directory, which holds design_seam.py: the
-    sibling of this skill as installed, or as linked from the repository."""
+class SeamReaderMissing(Exception):
+    """The product-manager skill's design_seam.py is not beside this skill."""
+
+
+def seam_reader_paths() -> list[str]:
+    """Where design_seam.py may be: in the product-manager skill beside this skill as
+    installed, or beside it in the repository a link points into."""
+    paths: list[str] = []
     for here in (HERE, os.path.dirname(os.path.realpath(__file__))):
-        candidate = os.path.join(os.path.dirname(os.path.dirname(here)), "product-manager",
-                                 "scripts")
-        if os.path.isfile(os.path.join(candidate, "design_seam.py")):
-            return candidate
-    return None
+        path = os.path.join(os.path.dirname(os.path.dirname(here)), "product-manager",
+                            "scripts", "design_seam.py")
+        if path not in paths:
+            paths.append(path)
+    return paths
 
 
-_SEAM_READER = seam_reader_dir()
-if _SEAM_READER is None:
-    print("check_design_note: error: the product-manager skill's scripts/design_seam.py "
-          "was not found; install the product-manager skill beside the ux-designer skill",
-          file=sys.stderr)
-    sys.exit(2)
-sys.path.insert(0, _SEAM_READER)
-import design_seam  # noqa: E402
+_SEAM_READER = None
+
+
+def seam_reader():
+    """The product-manager skill's design_seam module, loaded from its file on first use,
+    so a run without --seam does not need that skill."""
+    global _SEAM_READER
+    if _SEAM_READER is None:
+        paths = seam_reader_paths()
+        path = next((p for p in paths if os.path.isfile(p)), None)
+        if path is None:
+            raise SeamReaderMissing(
+                "the product-manager skill's scripts/design_seam.py is not at "
+                + " or ".join(paths) + "; install the product-manager skill beside the "
+                "ux-designer skill")
+        spec = importlib.util.spec_from_file_location("design_seam", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module  # dataclasses look the module up while it loads
+        spec.loader.exec_module(module)
+        _SEAM_READER = module
+    return _SEAM_READER
+
 
 REFERENCES = os.path.join(os.path.dirname(HERE), "references")
 GENERIC = os.path.join(REFERENCES, "guidelines-generic.md")
@@ -109,6 +130,8 @@ TOOLS = {
     "Screenshot suite": ("check",),
     "Copy scan": ("copy-scan",),
 }
+# The seam fields this checker reads.
+SEAM_FIELDS = ("Scopes", "Form factors", "Design system", "Screen maps", *TOOLS)
 
 FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)")
 HEADING_RE = re.compile(r"^(#{1,6}) +(.*?)\s*$")
@@ -350,8 +373,13 @@ class Seam:
 
 
 def parse_seam(text: str, path: str) -> Seam:
+    design_seam = seam_reader()
     seam = Seam(path, root=design_seam.repository_root(path))
-    seam_fields = design_seam.fields(text)
+    seam_fields, repeats = design_seam.fields(text)
+    for repeat in repeats:
+        if repeat.name in SEAM_FIELDS:
+            message = design_seam.repeat_message(seam_fields[repeat.name])
+            seam.findings.append(Finding("warning", path, repeat.line, message))
     if "Scopes" in seam_fields:
         seam.scopes = design_seam.backticked(seam_fields["Scopes"].value)
     form_factors = seam_fields.get("Form factors")
@@ -362,7 +390,7 @@ def parse_seam(text: str, path: str) -> Seam:
         if not seam.form_factors:
             seam.findings.append(Finding(
                 "warning", path, form_factors.line,
-                "the Form factors line names no backticked kebab-case form factor; the "
+                "the Form factors field names no backticked kebab-case form factor; the "
                 "states are checked against the generic guideline file's form factors"))
     design_system = seam_fields.get("Design system")
     if design_system and "Material 3" in design_system.value:
@@ -793,7 +821,7 @@ def main(argv: list[str] | None = None) -> int:
             load_map_regions(seam)
         requirements = read(args.requirements) if args.requirements else None
         text = read(args.note)
-    except (OSError, ValueError, KeyError, IndexError) as exc:
+    except (OSError, ValueError, KeyError, IndexError, SeamReaderMissing) as exc:
         print(f"check_design_note: error: {exc}", file=sys.stderr)
         return 2
     if not refs.form_factors or not refs.budgets:

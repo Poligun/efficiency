@@ -463,23 +463,43 @@ class DesignSeamTest(unittest.TestCase):
     def test_continuation_stops_at_a_nested_item(self):
         text = ("- Checks: `npm run checks`\n  - lint: not yet available\n"
                 "    (#22)\n- Copy scan: `npm run copy-scan`\n")
-        found = design_seam.fields(text)
+        found, _ = design_seam.fields(text)
         self.assertEqual(found["Checks"].value, "`npm run checks`")
         self.assertEqual(found["Copy scan"].value, "`npm run copy-scan`")
         self.assertNotIn("lint", found)
 
+    def test_continuation_stops_at_an_ordered_or_tabbed_nested_item(self):
+        for nested in ("  1. lint: not yet available", "  2) lint: not yet available",
+                       "  -\tlint: not yet available", "  *\tlint: not yet available"):
+            with self.subTest(nested=nested):
+                found, _ = design_seam.fields(f"- Checks: `npm run checks`\n{nested}\n")
+                self.assertEqual(found["Checks"].value, "`npm run checks`")
+
+    def test_a_wrapped_value_may_start_with_a_number(self):
+        found, _ = design_seam.fields("- Scopes: `a`, the narrowest of\n  3 scopes\n")
+        self.assertEqual(found["Scopes"].value, "`a`, the narrowest of 3 scopes")
+
     def test_blank_and_unindented_lines_end_a_field(self):
         text = "- Scopes: `a`\n\n  `b`\n- Apps: `x`\nprose `y`\n"
-        found = design_seam.fields(text)
+        found, _ = design_seam.fields(text)
         self.assertEqual(found["Scopes"].value, "`a`")
         self.assertEqual(found["Apps"].value, "`x`")
 
     def test_fences_are_skipped_and_the_first_item_counts(self):
         text = ("```markdown\n- Scopes: `fenced`\n```\n"
                 "- Scopes: `first`\n- Scopes: `second`\n")
-        found = design_seam.fields(text)
+        found, repeats = design_seam.fields(text)
         self.assertEqual(design_seam.backticked(found["Scopes"].value), ["first"])
         self.assertEqual(found["Scopes"].line, 4)
+        self.assertEqual([(r.name, r.line) for r in repeats], [("Scopes", 5)])
+
+    def test_a_repeated_field_is_a_warning(self):
+        text = ("- Scopes: `account`\n- Screen maps: `maps/`\n- Scopes: `household`\n"
+                "- Apps: `web`\n- Apps: `mobile`\n")
+        seam, found = cr.parse_seam(text, "design.md")
+        self.assertEqual(seam.scopes, ["account"])
+        self.assertEqual([(f.level, f.line, f.message) for f in found],
+                         [("warning", 3, "field 'Scopes' repeats line 1; the first counts")])
 
     def test_repository_root(self):
         self.assertEqual(design_seam.repository_root(os.path.join("r", ".claude", "d.md")),

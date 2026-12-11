@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -491,6 +492,21 @@ class UnavailableTools(unittest.TestCase):
         text = edit(self.ROW, "| UX-1 to UX-8, UX-13, M3-1 to M3-5 | All pass. |")
         self.assertEqual(errors(text, make_seam(commands=commands)), [])
 
+    def test_continuation_stops_at_an_ordered_or_tabbed_nested_item(self):
+        for nested in ("  1. lint: not yet available (#22)\n",
+                       "  -\tlint: not yet available (#22)\n"):
+            with self.subTest(nested=nested):
+                commands = AVAILABLE.replace("- Checks: `npm run checks`\n",
+                                             "- Checks: `npm run checks`\n" + nested)
+                self.assertEqual(make_seam(commands=commands).unavailable, [])
+
+    def test_a_repeated_field_is_a_warning(self):
+        commands = AVAILABLE + "- Checks: not yet available (#22)\n"
+        seam = make_seam(commands=commands)
+        self.assertEqual(seam.unavailable, [])
+        self.assertEqual([(f.level, f.line, f.message) for f in seam.findings],
+                         [("warning", 17, "field 'Checks' repeats line 15; the first counts")])
+
     def test_copy_scan_alone(self):
         commands = AVAILABLE.replace("`npm run copy-scan`", "not yet available (#22)")
         text = edit(self.ROW, "| UX-1 to UX-8, M3-1 to M3-5 | All pass. |\n"
@@ -535,23 +551,34 @@ class Cli(unittest.TestCase):
                 f.write(EXAMPLE)
             ok = self.run_script(note, "--seam", repo.seam_path)
             self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
-            self.assertIn("design.md:6: warning: the Form factors line names no", ok.stdout)
+            self.assertIn("design.md:6: warning: the Form factors field names no", ok.stdout)
             self.assertIn("0 error(s), 1 warning(s)", ok.stdout)
         finally:
             repo.close()
 
     def test_missing_seam_reader_is_a_usage_error(self):
         with tempfile.TemporaryDirectory() as tmp:
-            scripts = os.path.join(tmp, "skills", "ux-designer", "scripts")
+            skill = os.path.join(tmp, "skills", "ux-designer")
+            shutil.copytree(os.path.join(os.path.dirname(HERE), "references"),
+                            os.path.join(skill, "references"))
+            scripts = os.path.join(skill, "scripts")
             os.makedirs(scripts)
-            with open(os.path.join(scripts, "check_design_note.py"), "w",
-                      encoding="utf-8") as f:
+            script = os.path.join(scripts, "check_design_note.py")
+            with open(script, "w", encoding="utf-8") as f:
                 f.write(cdn.read(SCRIPT))
-            run = subprocess.run([sys.executable, os.path.join(scripts, "check_design_note.py"),
-                                  "note.md"], capture_output=True, text=True, encoding="utf-8")
+            usage = subprocess.run([sys.executable, script, "--help"], capture_output=True,
+                                   text=True, encoding="utf-8")
+            self.assertEqual(usage.returncode, 0, usage.stdout + usage.stderr)
+            seam = os.path.join(tmp, "design.md")
+            with open(seam, "w", encoding="utf-8") as f:
+                f.write("- Scopes: `album`\n")
+            run = subprocess.run([sys.executable, script, "note.md", "--seam", seam],
+                                 capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
             self.assertIn("install the product-manager skill beside the ux-designer skill",
                           run.stderr)
+            self.assertIn(os.path.join(tmp, "skills", "product-manager", "scripts",
+                                       "design_seam.py"), run.stderr)
 
     def test_repository_run(self):
         repo = Repository(commands=UNAVAILABLE)

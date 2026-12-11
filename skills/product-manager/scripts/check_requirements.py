@@ -85,6 +85,7 @@ SCOPE_NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 REGION_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # The structural judgment rules a map can show; measurable rules stay with the checks.
 MAP_RULES = ("UX-10", "UX-12")
+SEAM_FIELDS = ("Scopes", "Screen maps")  # the seam fields this checker reads
 
 
 @dataclass
@@ -189,7 +190,11 @@ def parse_seam(text: str, path: str) -> tuple[Seam, list[Finding]]:
     read whole."""
     seam = Seam(path)
     findings: list[Finding] = []
-    seam_fields = design_seam.fields(text)
+    seam_fields, repeats = design_seam.fields(text)
+    for repeat in repeats:
+        if repeat.name in SEAM_FIELDS:
+            findings.append(Finding("warning", path, repeat.line,
+                                    design_seam.repeat_message(seam_fields[repeat.name])))
     scopes = seam_fields.get("Scopes")
     scopes_line = scopes.line if scopes else None
     if scopes:

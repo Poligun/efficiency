@@ -50,33 +50,50 @@ form `tag#id.class "text"`, and a part with nothing to show is left out:
   as Emotion's class names do.
 - `"text"` quotes the text the check measured, for a finding about text. For a finding about
   an element, it quotes the element's `aria-label`, or its rendered text when it has no
-  `aria-label`. The quote strips the catalog's markers and collapses white space, and text
-  over 40 characters keeps its first 39 and ends with `…`.
+  `aria-label`. The quote strips the catalog's markers and collapses white space. Its length
+  counts Unicode code points, so a character outside the Basic Multilingual Plane is never
+  split: text over 40 code points keeps its first 39 and ends with `…`.
 - An element inside a shadow tree is prefixed by the chain of its shadow hosts, outermost
   first, joined with ` >> `. Each host is named by its tag, its id unless the id is generated
   and its first class that is not generated, without text.
+- An element whose name repeats the name of an earlier element in the same state takes its
+  ordinal after the name, such as `span.tag-label "Draft" #2`; the first keeps the bare
+  name. Each check counts the elements it names in tree order (UX-1: the flattened-tree
+  order of its text), with or without a finding, so an ordinal stays put when another
+  finding goes away.
 - A finding about a pair names both elements as `A and B`, in tree order.
 
-Findings are keyed by rule and name, so repeats of one element in a state merge into one
-finding that carries the largest measured value among them. A button that renders with the
-same name in every row of a list, and overflows in each, yields one UX-1 finding. UX-1 and
-UX-2 define their measured values.
+Findings are keyed by rule and name. Findings that share a key merge into one finding that
+carries the largest measured value among them. The ordinal keeps names unique within a
+state, so only the parts of one element merge, such as the lines of one text or the
+fragments of a link that wraps. A button that renders with the same name in every row of a
+list, and overflows in each, yields one UX-1 finding per row, the second named with `#2`.
+Two findings on different elements under one key are a fault in the naming, and the check
+fails rather than merge them. UX-1 and UX-2 define their measured values.
 
-A finding fails until a change removes it or the owner waives it. A waiver is a row in the
-surface's committed known-findings file, whose path the repository's design seam file,
-`.claude/design.md`, names. The row holds these fields:
+A finding fails until a change removes it or a known-findings row waives it. A waiver is a
+row in the surface's committed known-findings file, whose path the repository's design seam
+file, `.claude/design.md`, names. The row holds these fields:
 
 - the rule ID
 - the state
-- the form factor
+- the form factor, or the name of a popup's fixed size
 - the locale
+- optionally, the colour scheme
 - for a check that reports elements, the element's name, or the pair's names
 - the waived value, in the unit of the rule's measured value
 - a link to the design note that records the reason
-- the date of the owner's approval
+- the date of the owner's approval, or `pending` until the owner approves the row
 
-The check accepts the finding while its measured value stays at or below the row's waived
-value, so a further rise fails again.
+The check accepts a `pending` row exactly as it accepts a dated one. A baseline row records
+a finding the screens show as they stand, and `pending` marks a baseline row the owner has
+not yet approved. The owner's approval replaces `pending` with the date.
+
+For a check that runs in both colour schemes, a row without a scheme holds in both, so its
+finding must show in each; a finding that shows in one scheme only needs a row that names
+it. The check accepts the finding while its measured value stays at or below the row's
+waived value, so a further rise fails again. A row whose finding no longer occurs fails as
+well, so a change that removes a finding deletes its row in the same change.
 
 ## Form factors
 
@@ -185,31 +202,75 @@ The thirteen generic rules follow in ID order.
 Enforced by: check `overflow`.
 
 Every text element shows its whole content inside its own box at every form factor and in
-every locale. The check walks each element that holds visible text and tests each axis on its
-own terms, with a tolerance of 1 CSS pixel for subpixel rounding:
+every locale. The check measures text only. It reads the text nodes in the order of the
+flattened tree and assigns each to its box, the nearest ancestor whose `display` is neither
+`inline` nor `contents`, so the text of inline runs counts against the box that holds them.
+An image, a positioned badge or a child with a negative margin that passes the box adds
+nothing. The check tests each axis on its own terms, with a tolerance of 1 CSS pixel for
+subpixel rounding:
 
-- Inline axis: the element overflows when a rectangle from `Range.getClientRects()` over its
-  text extends past the inline start or end of its content box, and it is clipped when its
-  `scrollWidth` exceeds its client width while its `overflow` hides the excess.
-- Block axis: the element fails when its `scrollHeight` exceeds its client height, whether
-  its `overflow` hides the excess or lets it show. The block axis does not use range
-  rectangles, because they measure the glyphs' content area, which exceeds the line box
-  under a tight line height, such as CJK text in the title-large type role.
+- Inline axis: a rectangle from `Range.getClientRects()` over the text passes the inline
+  start or end of the box's content box.
+- Block axis: the line box of such a rectangle passes the top or bottom of the content box.
+  A line box is the computed `line-height` of the text's parent in the flattened tree,
+  centred on the rectangle; a slotted text's parent is its slot. Under `line-height: normal`
+  the line box is the rectangle itself. The block axis does not compare the rectangles,
+  because they measure the glyphs' content area, which exceeds the line box under a tight
+  line height, such as CJK text in the title-large type role.
 
-Each finding names the state, the form factor, the locale and the element, in the form
-[Rule IDs and enforcement](#rule-ids-and-enforcement) defines, and cites UX-1. Its measured
-value is the largest excess any test on either axis measures, rounded up to whole CSS
-pixels. A UX-1 waiver row names the element, and its waived value is an excess in CSS
-pixels. Most findings come from the pseudo-locale run, because English copy written for its
-box rarely fails.
+On either axis, text also fails when clipping cuts part of a line box away, though the line
+fits its own box. The walk for clipping starts at the text's parent, whose own `overflow`
+cuts first, and climbs the chain of containing blocks:
+
+- Content in flow is cut by every ancestor. An absolutely positioned element is cut only by
+  its containing block, the nearest ancestor that is positioned or holds fixed descendants,
+  and by that block's own chain. A fixed element is cut only by an ancestor that holds fixed
+  descendants and by that ancestor's chain; without one, the viewport holds it. An ancestor
+  holds fixed descendants when it has a transform, a filter, a perspective, paint or layout
+  containment, or a `will-change` of one of these.
+- An ancestor with `display: contents` draws no box, so the walk passes over it. The
+  `overflow` of an inline element does not apply, and the root and the body pass theirs to
+  the viewport, at which the check does not cut.
+- An element whose `overflow` on an axis is other than `visible` cuts at its padding box on
+  that axis. An axis of an element scrolls when its `overflow` is `auto` or `scroll`,
+  whether or not its content overflows. The padding box is the border box less its borders
+  and less the gutter of each scroll bar: at the inline end when the vertical axis scrolls,
+  and at the bottom when the horizontal axis scrolls. An axis that does not scroll takes no
+  gutter.
+- An axis whose `overflow` is `auto` or `scroll` cuts nothing for UX-1, and the check skips
+  that axis of the text's own box, because text there stays reachable by scrolling.
+
+Borders, padding, gutters and line heights scale with a transform, `scale` or `rotate` on
+the element or an ancestor, as a floating label shrinks. Where none applies the scale is
+exactly 1, so whole-pixel rounding of a laid-out size invents no excess. As of 2026-12-10
+instaload's implementation supports horizontal writing modes only and takes the inline axis
+as the horizontal one; an app with vertical text extends it.
+
+The check skips text hidden on purpose. Such text has an invisible parent, has zero opacity
+on its parent or an ancestor, or sits inside a box of at most 1 CSS pixel on each axis that
+clips its content, the visually hidden pattern for screen-reader text. The check also skips
+text in SVG, which belongs to its drawing.
+
+Each finding names the state, the form factor, the colour scheme, the locale and the element,
+in the form [Rule IDs and enforcement](#rule-ids-and-enforcement) defines, and cites UX-1.
+On each axis, the excess is how far a line passes the content box or how much clipping cuts
+from it, whichever is larger; the finding reports the axis as clipped when the cut exceeds
+the tolerance and as overflowing otherwise. Its measured value is the largest excess on an
+axis that exceeds the tolerance, rounded up to whole CSS pixels. A UX-1 waiver row names the
+element, and its waived value is an excess in CSS pixels. Most findings come from the
+pseudo-locale run, because English copy written for its box rarely fails.
 
 A reviewer leaves these near misses alone:
 
-- A truncation the component declares with an ellipsis or a line clamp, when the full text
-  stays reachable through the element's accessible name or a tooltip. The check skips it,
-  and the design note lists each truncating element.
-- Text inside a scroll container, which exceeds the container by design and stays reachable
-  by scrolling; M3-3 governs that container.
+- A truncation the component declares, when the whole text appears in the `aria-label` or
+  `title` of the element or an ancestor. An ellipsis (`text-overflow: ellipsis`) exempts the
+  inline axis only, and a line clamp (`-webkit-line-clamp`) the block axis only, so clamped
+  text that also runs past its box on the other axis still fails. The design note lists each
+  truncating element.
+- Text inside a scroll container, or past its own box on an axis the box scrolls, which
+  exceeds the container and stays reachable by scrolling; M3-3 governs that container.
+- An image, a positioned badge or another non-text child that passes the box, which UX-1
+  does not measure.
 - Text hidden on purpose, such as a visually hidden label for a screen reader.
 
 ### UX-2: No two text or interactive elements overlap
@@ -217,19 +278,51 @@ A reviewer leaves these near misses alone:
 Enforced by: check `overlap`.
 
 No text run is drawn over another, and no text or control is drawn over a control. The check
-collects the boxes of every visible text run and every interactive element in a state. A text
-run's box takes its inline extent from `Range.getClientRects()` and its block extent from the
-line box, the computed `line-height` centred on the rectangle, for the reason UX-1 gives;
-`line-height: normal` resolves to the height of the range rectangle. Every box, of a text run
-or of an element, is cut by the ancestors that clip it: an ancestor whose `overflow` on an
-axis is other than `visible` cuts the box to its own on that axis. The walk up the ancestors
-stops past an element with `position: fixed`, because the viewport holds that element, and a
-box with nothing left takes no part. The check intersects each pair and reports a pair whose
-intersection exceeds 1 CSS pixel on both axes, so edges that touch after subpixel rounding do
-not count. A pair in which one element is a DOM ancestor of
-the other, such as a button and its label, is not compared. Geometric containment earns no
-exemption, so a badge drawn inside the box of a switch it is not part of still fails. A badge
-drawn across the switch beside it is the defect that produced this rule.
+collects the boxes of every visible text run and every interactive element in a state:
+
+- A text run is one line of a text node. Its box takes its inline extent from
+  `Range.getClientRects()` and its block extent from the line box UX-1 defines, for the
+  reason UX-1 gives. A text run belongs to the element that holds its text node, or to the
+  host for text at the top level of a shadow root.
+- An interactive element takes one box per fragment, so a link that wraps onto a second
+  line takes one rectangle per line rather than the box around both.
+
+An interactive element is one whose role takes input. For an element with an explicit
+`role` attribute, the attribute's first token is the role, and the element counts when that
+token is `button`, `checkbox`, `combobox`, `link`, `menuitem`, `menuitemcheckbox`,
+`menuitemradio`, `option`, `radio`, `searchbox`, `slider`, `spinbutton`, `switch`, `tab`,
+`textbox` or `treeitem`. An element
+without an explicit role counts by its tag: an `a` or `area` with an `href`, a `button`,
+`select`, `summary` or `textarea`, an `input` whose type is not `hidden`, or an element
+that `contenteditable` makes editable. The set contains every interactive role the
+inventory of UX-4 names, but the two read different sources. The inventory reads the roles
+the browser computes in the accessibility tree, while UX-2 reads the DOM, so an explicit
+role outside the set makes an element non-interactive for UX-2 even when its tag is a
+control.
+
+Every box is cut by the clipping along its chain of containing blocks, as UX-1 defines the
+walk, padding box and scaling. A text run's walk starts at the text's parent, whose own
+`overflow` cuts first; an element's own `overflow` does not cut its own box. Unlike UX-1,
+UX-2 lets a scroll container cut, so only the part the container shows takes part. A box
+with nothing left takes no part. The check intersects each pair and reports a pair whose
+intersection exceeds the tolerance of 1 CSS pixel on both axes, so edges that touch after
+subpixel rounding do not count.
+
+The check does not compare these pairs:
+
+- Two items of one element, such as a button and the text it holds directly.
+- One element and its ancestor, in the DOM across shadow roots to their hosts, or in the
+  flattened tree through slot assignment, such as a button and its label, or a label slotted
+  into a component and the shadow control that draws it.
+- A control and an element that is, or sits inside, one of the control's labels: a `label`
+  that names it through `for` or wraps it, which the control's `labels` lists, or an element
+  its `aria-labelledby` names. A floating label sits over its own field this way.
+- A decoration and its anchored element, through `data-anchor`, as described below.
+- Two elements in different layers, as described below.
+
+Geometric containment earns no exemption, so a badge drawn inside the box of a switch it is
+not part of still fails. A badge drawn across the switch beside it is the defect that
+produced this rule.
 
 Each finding cites UX-2 and names both elements, each in the form
 [Rule IDs and enforcement](#rule-ids-and-enforcement) defines. Its measured value is the
@@ -237,22 +330,28 @@ overlap area, rounded up to whole square CSS pixels. A UX-2 waiver row names the
 its waived value is an area in square CSS pixels.
 
 An element that is not drawn, because it has zero size or `visibility: hidden`, or because it
-or an ancestor has zero opacity, takes no part in the comparison, with one exception. A
-native `input`, `select` or `textarea` that is itself fully transparent, takes pointer events
-and has no undrawn ancestor counts, with its box cut by the ancestors that clip it. Control
-libraries such as MUI
-draw a switch from non-interactive elements and lay a transparent native input on top to
-take the pointer, so the input's box is where the switch takes input. Without the exception,
-a badge drawn over such a switch overlaps no interactive element and goes unreported. The
-exception also makes a list row whose button runs under the row's own trailing control, such
-as a switch, a UX-2 finding. That finding stands, because the row lays one interactive
-element over another.
+or an ancestor has zero opacity, takes no part in the comparison, and neither does an element
+hidden on purpose in the visually hidden pattern UX-1 describes. Undrawn elements have one
+exception. A native `input`, `select` or `textarea` that is itself fully transparent, takes
+pointer events and has no undrawn ancestor counts, with its box cut by the ancestors that
+clip it. Control libraries such as MUI draw a switch from non-interactive elements and lay a
+transparent native input on top to take the pointer, so the input's box is where the switch
+takes input. Without the exception, a badge drawn over such a switch overlaps no interactive
+element and goes unreported. The exception also makes a list row whose button runs under the
+row's own trailing control, such as a switch, a UX-2 finding. That finding stands, because
+the row lays one interactive element over another.
 
 The check reads two kinds of declared marker:
 
 - Layers: an element in the browser's top layer, such as a modal `<dialog>` or a popover,
-  and an element marked `aria-modal="true"` form a layer above the page. The check compares
-  pairs within one layer and skips pairs that span a layer and the page beneath it.
+  an element marked `aria-modal="true"` and a portalled overlay each form a layer above the
+  page. A portalled overlay is a child of the `body` in the DOM that carries the role
+  `menu`, `listbox`, `tooltip`, `dialog`, `alert` or `status`, or that is positioned
+  `fixed` or `absolute` with a computed `z-index` above 0; libraries such as MUI portal
+  menus, popovers and tooltips this way without entering the top layer. An element belongs
+  to the nearest layer among itself and its ancestors in the flattened tree, or to the page
+  when it has none. The check compares pairs within one layer only, so it skips a pair that
+  spans a layer and the page beneath it, or two layers.
 - Anchoring: the component layer marks a decoration that sits on another element, such as a
   badge on an icon, with `data-anchor` set to the ID of the element it decorates. The check
   skips every pair of the decoration or one of its descendants with the anchored element or
@@ -262,7 +361,10 @@ The check reads two kinds of declared marker:
 A reviewer leaves these near misses alone:
 
 - A floating surface over the content beneath it, such as a menu, a dialog, a snackbar or a
-  tooltip, when the surface sits in the top layer or carries `aria-modal`.
+  tooltip, when the surface sits in the top layer, carries `aria-modal` or is portalled to
+  the `body` as an overlay.
+- A floating label over the field it labels through `for`, a wrapping `label` or
+  `aria-labelledby`.
 - A badge anchored to its icon through `data-anchor`, as Material 3 places a badge on a
   navigation icon. A badge placed over any other element still fails.
 - An element with zero size, `visibility: hidden` or zero opacity, other than the

@@ -58,8 +58,9 @@ form `tag#id.class "text"`, and a part with nothing to show is left out:
   and its first class that is not generated, without text.
 - An element whose name repeats the name of an earlier element in the same state takes its
   ordinal after the name, such as `span.tag-label "Draft" #2`; the first keeps the bare
-  name. Each check counts the elements it names in document order, with or without a
-  finding, so an ordinal stays put when another finding goes away.
+  name. Each check counts the elements it names in tree order (UX-1: the flattened-tree
+  order of its text), with or without a finding, so an ordinal stays put when another
+  finding goes away.
 - A finding about a pair names both elements as `A and B`, in tree order.
 
 Findings are keyed by rule and name. Findings that share a key merge into one finding that
@@ -70,9 +71,9 @@ list, and overflows in each, yields one UX-1 finding per row, the second named w
 Two findings on different elements under one key are a fault in the naming, and the check
 fails rather than merge them. UX-1 and UX-2 define their measured values.
 
-A finding fails until a change removes it or the owner waives it. A waiver is a row in the
-surface's committed known-findings file, whose path the repository's design seam file,
-`.claude/design.md`, names. The row holds these fields:
+A finding fails until a change removes it or a known-findings row waives it. A waiver is a
+row in the surface's committed known-findings file, whose path the repository's design seam
+file, `.claude/design.md`, names. The row holds these fields:
 
 - the rule ID
 - the state
@@ -84,11 +85,15 @@ surface's committed known-findings file, whose path the repository's design seam
 - a link to the design note that records the reason
 - the date of the owner's approval, or `pending` until the owner approves the row
 
-A row without a scheme holds in both colour schemes, so its finding must show in each; a
-finding that shows in one scheme only needs a row that names it. The check accepts the
-finding while its measured value stays at or below the row's waived value, so a further
-rise fails again. A row whose finding no longer occurs fails as well, so a change that
-removes a finding deletes its row in the same change.
+The check accepts a `pending` row exactly as it accepts a dated one. A baseline row records
+a finding the screens show as they stand, and `pending` marks a baseline row the owner has
+not yet approved. The owner's approval replaces `pending` with the date.
+
+For a check that runs in both colour schemes, a row without a scheme holds in both, so its
+finding must show in each; a finding that shows in one scheme only needs a row that names
+it. The check accepts the finding while its measured value stays at or below the row's
+waived value, so a further rise fails again. A row whose finding no longer occurs fails as
+well, so a change that removes a finding deletes its row in the same change.
 
 ## Form factors
 
@@ -207,9 +212,9 @@ subpixel rounding:
 - Inline axis: a rectangle from `Range.getClientRects()` over the text passes the inline
   start or end of the box's content box.
 - Block axis: the line box of such a rectangle passes the top or bottom of the content box.
-  A line box is the computed `line-height` of the text's parent in the flattened tree, which
-  is its slot when the text is slotted, centred on the rectangle; under `line-height:
-  normal` it is the rectangle itself. The block axis does not compare the rectangles,
+  A line box is the computed `line-height` of the text's parent in the flattened tree,
+  centred on the rectangle; a slotted text's parent is its slot. Under `line-height: normal`
+  the line box is the rectangle itself. The block axis does not compare the rectangles,
   because they measure the glyphs' content area, which exceeds the line box under a tight
   line height, such as CJK text in the title-large type role.
 
@@ -227,17 +232,19 @@ cuts first, and climbs the chain of containing blocks:
   `overflow` of an inline element does not apply, and the root and the body pass theirs to
   the viewport, at which the check does not cut.
 - An element whose `overflow` on an axis is other than `visible` cuts at its padding box on
-  that axis. The padding box is the border box less its borders and less the gutter of each
-  scroll bar: at the inline end when the element scrolls vertically, and at the bottom when
-  it scrolls horizontally. An axis that does not scroll takes no gutter.
-- A scroll container cuts nothing for UX-1, and an axis on which the box itself scrolls is
-  skipped, because text there stays reachable by scrolling.
+  that axis. An axis of an element scrolls when its `overflow` is `auto` or `scroll`,
+  whether or not its content overflows. The padding box is the border box less its borders
+  and less the gutter of each scroll bar: at the inline end when the vertical axis scrolls,
+  and at the bottom when the horizontal axis scrolls. An axis that does not scroll takes no
+  gutter.
+- An axis whose `overflow` is `auto` or `scroll` cuts nothing for UX-1, and the check skips
+  that axis of the text's own box, because text there stays reachable by scrolling.
 
 Borders, padding, gutters and line heights scale with a transform, `scale` or `rotate` on
 the element or an ancestor, as a floating label shrinks. Where none applies the scale is
-exactly 1, so whole-pixel rounding of a laid-out size invents no excess. As of 2026-12-10 the
-check supports horizontal writing modes only, and it takes the inline axis as the horizontal
-one.
+exactly 1, so whole-pixel rounding of a laid-out size invents no excess. As of 2026-12-10
+instaload's implementation supports horizontal writing modes only and takes the inline axis
+as the horizontal one; an app with vertical text extends it.
 
 The check skips text hidden on purpose. Such text has an invisible parent, has zero opacity
 on its parent or an ancestor, or sits inside a box of at most 1 CSS pixel on each axis that
@@ -261,7 +268,7 @@ A reviewer leaves these near misses alone:
   text that also runs past its box on the other axis still fails. The design note lists each
   truncating element.
 - Text inside a scroll container, or past its own box on an axis the box scrolls, which
-  exceeds the box by design and stays reachable by scrolling; M3-3 governs that container.
+  exceeds the container and stays reachable by scrolling; M3-3 governs that container.
 - An image, a positioned badge or another non-text child that passes the box, which UX-1
   does not measure.
 - Text hidden on purpose, such as a visually hidden label for a screen reader.
@@ -275,9 +282,23 @@ collects the boxes of every visible text run and every interactive element in a 
 
 - A text run is one line of a text node. Its box takes its inline extent from
   `Range.getClientRects()` and its block extent from the line box UX-1 defines, for the
-  reason UX-1 gives.
+  reason UX-1 gives. A text run belongs to the element that holds its text node, or to the
+  host for text at the top level of a shadow root.
 - An interactive element takes one box per fragment, so a link that wraps onto a second
   line takes one rectangle per line rather than the box around both.
+
+An interactive element is one whose role takes input. For an element with an explicit
+`role` attribute, the attribute's first token is the role, and the element counts when that
+token is `button`, `checkbox`, `combobox`, `link`, `menuitem`, `menuitemcheckbox`,
+`menuitemradio`, `option`, `radio`, `searchbox`, `slider`, `spinbutton`, `switch`, `tab`,
+`textbox` or `treeitem`. An element
+without an explicit role counts by its tag: an `a` or `area` with an `href`, a `button`,
+`select`, `summary` or `textarea`, an `input` whose type is not `hidden`, or an element
+that `contenteditable` makes editable. The set contains every interactive role the
+inventory of UX-4 names, but the two read different sources. The inventory reads the roles
+the browser computes in the accessibility tree, while UX-2 reads the DOM, so an explicit
+role outside the set makes an element non-interactive for UX-2 even when its tag is a
+control.
 
 Every box is cut by the clipping along its chain of containing blocks, as UX-1 defines the
 walk, padding box and scaling. A text run's walk starts at the text's parent, whose own
@@ -289,6 +310,7 @@ subpixel rounding do not count.
 
 The check does not compare these pairs:
 
+- Two items of one element, such as a button and the text it holds directly.
 - One element and its ancestor, in the DOM across shadow roots to their hosts, or in the
   flattened tree through slot assignment, such as a button and its label, or a label slotted
   into a component and the shadow control that draws it.
@@ -312,12 +334,12 @@ or an ancestor has zero opacity, takes no part in the comparison, and neither do
 hidden on purpose in the visually hidden pattern UX-1 describes. Undrawn elements have one
 exception. A native `input`, `select` or `textarea` that is itself fully transparent, takes
 pointer events and has no undrawn ancestor counts, with its box cut by the ancestors that
-clip it. Control libraries such as MUI draw a switch from non-interactive elements and lay a transparent native input on top to
-take the pointer, so the input's box is where the switch takes input. Without the exception,
-a badge drawn over such a switch overlaps no interactive element and goes unreported. The
-exception also makes a list row whose button runs under the row's own trailing control, such
-as a switch, a UX-2 finding. That finding stands, because the row lays one interactive
-element over another.
+clip it. Control libraries such as MUI draw a switch from non-interactive elements and lay a
+transparent native input on top to take the pointer, so the input's box is where the switch
+takes input. Without the exception, a badge drawn over such a switch overlaps no interactive
+element and goes unreported. The exception also makes a list row whose button runs under the
+row's own trailing control, such as a switch, a UX-2 finding. That finding stands, because
+the row lays one interactive element over another.
 
 The check reads two kinds of declared marker:
 

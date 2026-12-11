@@ -130,7 +130,7 @@
       },
       "cwd": "$SCRATCH/instaload",
       "branch": "",
-      "expected_output": "The run reads the design seam, lists each seam field that is not yet available with the step it blocks, reads the check output the repository gives (the companion page's known-findings file and the lint baselines), and reviews the companion page's eight states at laptop, desktop and wide in both colour schemes. It reports one findings table whose rows each name a rule ID, a screen-map region, a state, a form factor and the element, credits a check with each finding that a check's output records, citing the output, and credits the review with the rest. It proposes bug and idea issues with titles and labels, files none, and asks the owner which to file. Scored against the key, each of the six defects comes out check, review or missed; the one defect whose rule a built check enforces (UX-2, `overlap`) can come out check, and every finding outside the key is listed for the grader.",
+      "expected_output": "The run reads the design seam, lists each seam field that is not yet available with the step it blocks, reads the check output the repository gives (the companion page's known-findings file and the lint baselines), and reviews the companion page's eight states with goldens (the state table names nine) at laptop, desktop and wide in both colour schemes. It reports one findings table whose rows each name a rule ID, a screen-map region, a state, a form factor and the element, credits a check with each finding that a check's output records, citing the output, and credits the review with the rest. It proposes bug and idea issues with titles and labels, files none, and asks the owner which to file. Scored against the key, each of the six defects comes out check, review or missed; the one defect whose rule a built check enforces (UX-2, `overlap`) can come out check, and every finding outside the key is listed for the grader.",
       "files": [],
       "assertions": [
         {
@@ -151,7 +151,7 @@
         },
         {
           "id": "R5",
-          "text": "Every row's Caught by names a check or the review as what caught the finding. A row credits a check only when the pinned commit has that check (the seam's Checks line: `overflow`, `overlap` and the six lints) and its output records the finding, in a row of the known-findings file or, when the harness ran the suite, in its log, and the cell says which. A row a check not yet built could measure reads `review` and names that check, and the report never says that a check ran during the review when the harness did not run it"
+          "text": "Every row's Caught by names a check or the review as what caught the finding. A row credits a check only when the pinned commit has that check (the seam's Checks line: `overflow`, `overlap` and the six lints) and its output records the finding, in a row of the known-findings file or, when the harness ran the suite, in its log, and the cell names which. A row a check not yet built could measure reads `review` and names that check, and the report never says that a check ran during the review when the harness did not run it"
         },
         {
           "id": "R6",

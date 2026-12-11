@@ -308,10 +308,10 @@ UX-11: UX-11 is the structure pass of design mode, and a review cites it only fo
 surface's structure as a whole, never as the finding about a single region.
 
 A finding the known-findings file waives is known, not new, up to the waived value; a
-value above the waived value is a new finding. A row whose approval reads `pending` is a
-baseline the owner has not accepted, not a waiver: its finding goes in the findings table,
-caught by the row's check, and its Finding cell states that the row awaits the owner's
-approval. A departure a design note justifies by
+value above the waived value is a new finding. A row whose approval reads `pending` waives
+its finding for the check, as the generic guidelines say, but records no owner approval:
+its finding goes in the findings table, caught by the row's check, and its Finding cell
+states that the row awaits the owner's approval. A departure a design note justifies by
 rule ID is reported as known, with the note's path.
 
 ### 3. Report

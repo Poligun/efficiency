@@ -123,11 +123,21 @@ do:
 - The inventory counts are estimates at the laptop form factor, counted as UX-4 counts
   them, with only the first item of each collection.
 - The owner's notes hold one item per note,
-  `- <id> · <state> · <form factor> · <element>: <the owner's text>`, followed by one
-  indented item per reply, `- addressed <YYYY-MM-DD>: <one line naming the change>`.
-  With a workbench, the ids and fields copy the comment file; without one, the designer
-  logs the owner's chat comments here with ids `c1`, `c2` and so on, and the element as
-  the owner named it.
+  `- <id> · <surface> · <state> · <form factor> · <locale> · <element>: <the owner's text>`,
+  where the surface and the locale appear only when the note records them. One indented
+  item per reply follows, oldest first, in one of these forms:
+  - `- addressed <YYYY-MM-DD>: <one line naming the change>` for the designer's reply
+    that set the note addressed
+  - `- designer <YYYY-MM-DD>: <the rule ID and the alternative>` for a designer's reply
+    that leaves the note open, such as the answer to a request that would break a rule
+  - `- reopened <YYYY-MM-DD>: <the owner's reply>` for the owner's reply that set the
+    note back to open
+  - `- owner <YYYY-MM-DD>: <the owner's reply>` for any other reply of the owner's,
+    including one that came with closing the note
+
+  A note the owner closed ends with the item `- closed`. With a workbench, the ids and
+  fields copy the comment file; without one, the designer logs the owner's chat comments
+  here with ids `c1`, `c2` and so on, and the element as the owner named it.
 
 ## Writing rules
 

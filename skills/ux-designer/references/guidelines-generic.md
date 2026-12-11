@@ -216,8 +216,8 @@ inventory run of UX-4 and applies these definitions:
   `Intl.Segmenter` word segments whose `isWordLike` is true. Arguments are data, so "Shared
   by {name}" holds two words however long the names are.
 - Two runs are the same text when they are equal after trimming, collapsing each run of
-  whitespace to one space and folding case. Punctuation and digits stay, so "Finds the bodies
-  in analyzed photos." and "Finds the bodies in analyzed photos" differ.
+  whitespace to one space and folding case. Punctuation and digits stay, so "Sorts the queue
+  by file size." and "Sorts the queue by file size" differ.
 
 The check reports two patterns, each citing UX-3 with the text or the message ID and its
 count:

@@ -24,9 +24,11 @@ Checks on a design note:
     seam's design system is Material 3
   - every UX-<n> and M3-<n> cited is a rule heading in a guideline file
   - no "### <region-id>" screen heading names a region the structure pass marks "goes"
-With --seam, also (a seam item's indented continuation lines belong to it, and the
-"Form factors" item contributes only its backticked kebab-case names, so a backticked
-path on that line is ignored):
+With --seam, also (the seam is read through the product-manager skill's design_seam.py,
+so a field's indented continuation lines belong to it up to a nested list item, and a
+repeated field is a warning; the "Form factors" field contributes only its backticked
+kebab-case names, so a backticked path on that line is ignored, and a Form factors field
+with no such name is a warning):
   - every structure-pass scope is in the seam's vocabulary or "none"
   - the requirements path exists under the repository root (the seam directory's parent)
   - every structure-pass region other than a new one, every move or merge target and
@@ -42,7 +44,8 @@ Usage:
   python check_design_note.py docs/design/41-export-queue/design-note.md --seam .claude/design.md
   python check_design_note.py NOTE [--requirements REQ]   (no seam: guideline form factors)
 
-Exit: 0 clean (warnings may print) · 1 errors found · 2 usage or read error.
+Exit: 0 clean (warnings may print) · 1 errors found · 2 usage or read error, or --seam
+given without the product-manager skill installed beside this one.
 Stdlib only.
 """
 
@@ -50,6 +53,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -57,6 +61,47 @@ import sys
 from dataclasses import dataclass, field
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class SeamReaderMissing(Exception):
+    """The product-manager skill's design_seam.py is not beside this skill."""
+
+
+def seam_reader_paths() -> list[str]:
+    """Where design_seam.py may be: in the product-manager skill beside this skill as
+    installed, or beside it in the repository a link points into."""
+    paths: list[str] = []
+    for here in (HERE, os.path.dirname(os.path.realpath(__file__))):
+        path = os.path.join(os.path.dirname(os.path.dirname(here)), "product-manager",
+                            "scripts", "design_seam.py")
+        if path not in paths:
+            paths.append(path)
+    return paths
+
+
+_SEAM_READER = None
+
+
+def seam_reader():
+    """The product-manager skill's design_seam module, loaded from its file on first use,
+    so a run without --seam does not need that skill."""
+    global _SEAM_READER
+    if _SEAM_READER is None:
+        paths = seam_reader_paths()
+        path = next((p for p in paths if os.path.isfile(p)), None)
+        if path is None:
+            raise SeamReaderMissing(
+                "the product-manager skill's scripts/design_seam.py is not at "
+                + " or ".join(paths) + "; install the product-manager skill beside the "
+                "ux-designer skill")
+        spec = importlib.util.spec_from_file_location("design_seam", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module  # dataclasses look the module up while it loads
+        spec.loader.exec_module(module)
+        _SEAM_READER = module
+    return _SEAM_READER
+
+
 REFERENCES = os.path.join(os.path.dirname(HERE), "references")
 GENERIC = os.path.join(REFERENCES, "guidelines-generic.md")
 MATERIAL3 = os.path.join(REFERENCES, "guidelines-material3.md")
@@ -85,6 +130,8 @@ TOOLS = {
     "Screenshot suite": ("check",),
     "Copy scan": ("copy-scan",),
 }
+# The seam fields this checker reads.
+SEAM_FIELDS = ("Scopes", "Form factors", "Design system", "Screen maps", *TOOLS)
 
 FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)")
 HEADING_RE = re.compile(r"^(#{1,6}) +(.*?)\s*$")
@@ -103,11 +150,6 @@ STATE_ID_RE = re.compile(rf"^`({ID})`$")
 STORY_STATE_RE = re.compile(r"^US-(\d+) ([a-z][a-z-]*)$")
 PLACEHOLDER_RE = re.compile(r"^`([a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+)`$")
 COUNT_RE = re.compile(r"^[0-9]+$")
-SEAM_SCOPES_RE = re.compile(r"^- Scopes:(.*)$")
-SEAM_FORM_FACTORS_RE = re.compile(r"^- Form factors:(.*)$")
-SEAM_DESIGN_SYSTEM_RE = re.compile(r"^- Design system:(.*)$")
-SEAM_MAPS_RE = re.compile(r"^- Screen maps:(.*)$")
-SEAM_TOOL_RE = re.compile(r"^- (Checks|Screenshot suite|Copy scan):(.*)$")
 FORM_FACTOR_NAME_RE = re.compile(rf"^{ID}$")
 REQ_STORY_RE = re.compile(r"^### US-(\d+):")
 REQ_STATES_RE = re.compile(r"^States: (.*)$")
@@ -327,54 +369,38 @@ class Seam:
     maps_dir: str | None = None
     unavailable: list[str] = field(default_factory=list)  # tools reading "not yet available"
     regions: set[str] | None = None  # every region ID of the screen maps, once loaded
-
-
-def seam_items(text: str) -> list[str]:
-    """Each list item of the seam with its continuation lines joined: an item starts at a
-    line that begins "- " and runs over the indented lines that follow it, up to the next
-    item, a blank line or an unindented line."""
-    items: list[str] = []
-    current: list[str] | None = None
-    for _, line in outside_fences(text):
-        if line.startswith("- "):
-            if current is not None:
-                items.append(" ".join(current))
-            current = [line.strip()]
-        elif current is not None and line.strip() and line[:1].isspace():
-            current.append(line.strip())
-        else:
-            if current is not None:
-                items.append(" ".join(current))
-            current = None
-    if current is not None:
-        items.append(" ".join(current))
-    return items
+    findings: list[Finding] = field(default_factory=list)  # warnings about the seam itself
 
 
 def parse_seam(text: str, path: str) -> Seam:
-    here = os.path.dirname(os.path.abspath(path))
-    root = os.path.dirname(here) if os.path.basename(here) == ".claude" else here
-    seam = Seam(path, root=root)
-    for line in seam_items(text):
-        m = SEAM_SCOPES_RE.match(line)
-        if m and not seam.scopes:
-            seam.scopes = re.findall(r"`([^`]+)`", m.group(1))
-        m = SEAM_FORM_FACTORS_RE.match(line)
-        if m and not seam.form_factors:
-            # Only backticked names count; a backticked path or file name is ignored.
-            seam.form_factors = [name for name in re.findall(r"`([^`]+)`", m.group(1))
-                                 if FORM_FACTOR_NAME_RE.match(name)]
-        m = SEAM_DESIGN_SYSTEM_RE.match(line)
-        if m and "Material 3" in m.group(1):
-            seam.material3 = True
-        m = SEAM_MAPS_RE.match(line)
-        if m and seam.maps_dir is None:
-            paths = re.findall(r"`([^`]+)`", m.group(1))
-            if paths:
-                seam.maps_dir = paths[0]
-        m = SEAM_TOOL_RE.match(line)
-        if m and NOT_AVAILABLE in m.group(2) and m.group(1) not in seam.unavailable:
-            seam.unavailable.append(m.group(1))
+    design_seam = seam_reader()
+    seam = Seam(path, root=design_seam.repository_root(path))
+    seam_fields, repeats = design_seam.fields(text)
+    for repeat in repeats:
+        if repeat.name in SEAM_FIELDS:
+            message = design_seam.repeat_message(seam_fields[repeat.name])
+            seam.findings.append(Finding("warning", path, repeat.line, message))
+    if "Scopes" in seam_fields:
+        seam.scopes = design_seam.backticked(seam_fields["Scopes"].value)
+    form_factors = seam_fields.get("Form factors")
+    if form_factors:
+        # Only backticked names count; a backticked path or file name is ignored.
+        seam.form_factors = [name for name in design_seam.backticked(form_factors.value)
+                             if FORM_FACTOR_NAME_RE.match(name)]
+        if not seam.form_factors:
+            seam.findings.append(Finding(
+                "warning", path, form_factors.line,
+                "the Form factors field names no backticked kebab-case form factor; the "
+                "states are checked against the generic guideline file's form factors"))
+    design_system = seam_fields.get("Design system")
+    if design_system and "Material 3" in design_system.value:
+        seam.material3 = True
+    maps = seam_fields.get("Screen maps")
+    if maps and design_seam.backticked(maps.value):
+        seam.maps_dir = design_seam.backticked(maps.value)[0]
+    for name, item in seam_fields.items():
+        if name in TOOLS and NOT_AVAILABLE in item.value:
+            seam.unavailable.append(name)
     return seam
 
 
@@ -795,14 +821,15 @@ def main(argv: list[str] | None = None) -> int:
             load_map_regions(seam)
         requirements = read(args.requirements) if args.requirements else None
         text = read(args.note)
-    except (OSError, ValueError, KeyError, IndexError) as exc:
+    except (OSError, ValueError, KeyError, IndexError, SeamReaderMissing) as exc:
         print(f"check_design_note: error: {exc}", file=sys.stderr)
         return 2
     if not refs.form_factors or not refs.budgets:
         print("check_design_note: error: the generic guideline file has no form-factor "
               "or budget table", file=sys.stderr)
         return 2
-    findings = check_note(text, args.note, refs, seam, requirements)
+    findings = (seam.findings if seam else []) + check_note(text, args.note, refs, seam,
+                                                             requirements)
     if seam and seam.maps_dir and seam.regions is None:
         findings.append(Finding("warning", args.seam, 1,
                                 f"the screen-map directory '{seam.maps_dir}' does not "

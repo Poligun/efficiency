@@ -374,10 +374,11 @@ State lists every state-table name in backticks, followed by `(source)`. When no
 renders the region, State reads `no state`, and the row proposes the state-table row that
 would show it.
 
-List the known findings after the table, and close with a coverage line naming what was
+List the known findings after the table, then give the coverage line, naming what was
 read and what was skipped. The line counts the goldens opened against the surface's
 total, names each golden left out, or the plan's rule that leaves it out, and never
-counts a golden that was not opened.
+counts a golden that was not opened. The proposed issues follow the coverage line, and
+the report ends with the question to the owner, as the next step describes.
 
 ### 4. Propose the issues
 
@@ -387,7 +388,10 @@ restructure or a missing feature, with the labels the seam requires. Each body i
 pointer: the rule ID, the state, the form factor, the element, the golden's path and the
 screen map's line, never a restatement of the guideline. For a screen that needs
 backend work, propose one thin issue that points at the screen and names what it needs.
-Show the owner each title and its labels, and file only the issues the owner confirms.
+Show the owner each title and its labels after the coverage line, and file only the
+issues the owner confirms. The report's last line is the question to the owner about
+which of the proposed issues to file, so the owner's answer is the next message; nothing
+follows the question.
 
 ## Boundaries
 

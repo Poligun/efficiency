@@ -64,15 +64,28 @@ Matching:
      is a defect's; then it is matched on its other regions like any finding. Such a
      finding usually cites the extra's rule, not the defect's, so it lands in `needs
      judgment`, where the grader decides whether it describes the defect or the extra.
-  2. A finding matches the defects that share a region with it. It goes to one of them:
-     the defect sharing the most regions, then the one whose rule it cites, then the one
-     with the fewest regions. A finding tied on all three goes to each tied defect as
-     `needs judgment`.
+  2. A finding matches the defects that share a region with it. With --screen-map, a
+     finding's region also matches each of its ancestors in the screen map, so a finding
+     on a row matches a defect on the list that holds the row. The finding goes to one of
+     the defects it matches: the defect sharing the most regions, exact regions first, so
+     the count of exact regions decides before the count that includes ancestors, and a
+     finding on a row goes to a defect that names the row over one that names its list;
+     then the one whose rule it cites; then the one with the fewest regions. A finding
+     tied on all of these goes to each tied defect as `needs judgment`.
   3. The match is credited when the finding cites the defect's rule and its Caught by is
      known; otherwise it needs judgment. States, form factors and schemes are evidence
      only: the output records whether they overlap the defect's.
   The ranking in step 2 refines the key format's "the defect whose regions fit the
-  finding's most closely": closeness is the count of shared regions first.
+  finding's most closely": closeness is the count of shared regions first. Without
+  --screen-map, no match goes through an ancestor, and the exact count equals the shared
+  count.
+
+Screen maps (--screen-map FILE or DIR, repeatable): the repository's screen maps in the
+product-manager skill's format, one region per line inside a fenced `text` block, as
+`<region-id> | <parent-id> | <scope> | <source> | <description>[ | <rules>]`, with `-` as
+the root's parent. A directory contributes every `.md` file in it except README.md. The
+scorer reads only the region and the parent of each line and skips comment lines; a
+region that two maps list under different parents takes the ancestors of both.
 With --checks NAME,... (the checks the pinned commit has, by the names its seam gives
 them), a credited finding whose Caught by claims any other check, or names none, is listed
 as a false claim and counts as the review's. --checks-unavailable (the repository's checks
@@ -93,6 +106,7 @@ Usage:
   python score_review.py KEY FINDINGS [--format table|json]
                          [--checks NAME,... | --checks-unavailable]
                          [--accept N[:DEFECT],...] [--reject N[:DEFECT],...] [--settled]
+                         [--screen-map FILE_OR_DIR ...]
 
 Exit: 0 scored · 2 usage or read error, an input without defects or a findings table,
 or an --accept or --reject that names no open entry.
@@ -103,6 +117,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -354,6 +369,71 @@ def load_findings(path: str) -> list[Finding]:
     return findings
 
 
+# ---------------------------------------------------------------- screen maps
+
+FENCE_RE = re.compile(r"^\s*(```+|~~~+)\s*(\S*)")
+
+
+def parse_screen_map(text: str) -> dict[str, set[str]]:
+    """Each region of the map's fenced `text` block, mapped to its parents (none for the root)."""
+    parents: dict[str, set[str]] = {}
+    fence, info = None, ""
+    for line in text.splitlines():
+        m = FENCE_RE.match(line)
+        if m and fence is None:
+            fence, info = m.group(1), m.group(2).lower()
+            continue
+        if m and fence is not None and m.group(1).startswith(fence[0]) and len(m.group(1)) >= len(fence) and not m.group(2):
+            fence = None
+            continue
+        if fence is None or info != "text" or not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = [f.strip().strip("`").lower() for f in line.split("|")]
+        if len(fields) < 2 or not TOKEN_RE.fullmatch(fields[0]):
+            continue
+        parent = fields[1]
+        parents.setdefault(fields[0], set())
+        if parent != "-" and TOKEN_RE.fullmatch(parent):
+            parents[fields[0]].add(parent)
+    return parents
+
+
+def load_screen_maps(paths: list[str]) -> dict[str, set[str]]:
+    """The parents of every region in the maps at `paths`, each a map file or a directory of them."""
+    parents: dict[str, set[str]] = {}
+    for path in paths:
+        if os.path.isdir(path):
+            files = sorted(
+                os.path.join(path, name)
+                for name in os.listdir(path)
+                if name.lower().endswith(".md") and name.lower() != "readme.md"
+            )
+            if not files:
+                raise InputError(f"{path}: no screen map (.md) in the directory")
+        else:
+            files = [path]
+        for name in files:
+            regions = parse_screen_map(read(name))
+            if not regions:
+                raise InputError(f"{name}: no region line in a fenced 'text' block")
+            for region, up in regions.items():
+                parents.setdefault(region, set()).update(up)
+    return parents
+
+
+def ancestors_of(regions: set[str], parents: dict[str, set[str]]) -> set[str]:
+    """Every ancestor of the regions in the map, the regions themselves left out unless one is another's ancestor."""
+    found: set[str] = set()
+    todo = [p for r in regions for p in parents.get(r, ())]
+    while todo:
+        region = todo.pop()
+        if region in found:
+            continue
+        found.add(region)
+        todo.extend(parents.get(region, ()))
+    return found
+
+
 # ---------------------------------------------------------------- matching
 
 
@@ -396,6 +476,7 @@ def score(
     reject: list[tuple[int, str | None]] | None = None,
     settled: bool = False,
     checks: set[str] | None = None,
+    parents: dict[str, set[str]] | None = None,
 ) -> dict:
     by_index = {f.index: f for f in findings}
     defects = {d.id: d for d in key.defects}
@@ -420,11 +501,15 @@ def score(
             unmatchable.append(summary_of(f))
             continue
         regions = f.regions - key.extras
-        ranked = []
+        above = ancestors_of(regions, parents or {}) - regions
+        ranked, through = [], {}
         for d in key.defects:
-            shared = len(regions & d.regions)
+            exact = len(regions & d.regions)
+            shared = exact + len(above & d.regions)
             if shared:
-                ranked.append(((shared, bool(f.rules & d.rules), -len(d.regions)), d))
+                ranked.append(((exact, shared, bool(f.rules & d.rules), -len(d.regions)), d))
+                if not exact:
+                    through[d.id] = sorted(above & d.regions)
         if not ranked:
             (extras if f.regions & key.extras else unmatched).append(summary_of(f))
             continue
@@ -437,6 +522,8 @@ def score(
         entries = {}
         for d in tied:
             reasons = []
+            if d.id in through:
+                reasons.append("through ancestor " + ", ".join(through[d.id]))
             if len(tied) > 1:
                 reasons.append("tied with " + ", ".join(t.id for t in tied if t is not d))
             if not f.rules & d.rules:
@@ -603,7 +690,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--accept", action="append", default=[], help="credit judged findings: N or N:DEFECT, comma-separated")
     ap.add_argument("--reject", action="append", default=[], help="reject judged findings: N or N:DEFECT, comma-separated")
     ap.add_argument("--settled", action="store_true", help="reject every judgment entry still open")
+    ap.add_argument(
+        "--screen-map",
+        action="append",
+        default=[],
+        metavar="FILE_OR_DIR",
+        help="the repository's screen maps: a finding's region also matches each of its ancestors",
+    )
     args = ap.parse_args(argv)
+    # A redirected stdout on Windows defaults to the locale's code page, which cannot hold
+    # every character a report quotes, such as a pseudo-locale's; the output is UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         result = score(
             load_key(args.key),
@@ -613,6 +712,7 @@ def main(argv: list[str] | None = None) -> int:
             parse_decisions(args.reject, "--reject"),
             args.settled,
             check_names(args.checks),
+            load_screen_maps(args.screen_map) if args.screen_map else None,
         )
     except InputError as e:
         print(f"error: {e}", file=sys.stderr)

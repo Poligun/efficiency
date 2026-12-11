@@ -160,8 +160,10 @@ records the owner's approval of the mocks by setting the status line to
 `approved <YYYY-MM-DD>`, and from then on the body is frozen. A later change becomes a
 dated entry under `## Amendments` that names the stories, goals or features it alters; a
 placement change also updates the screen map in the same commit. An amendment that
-changes a placement or a story goes back to the UX designer before tickets are cut. Run
-the checker again after every amendment.
+changes a placement or a story goes back to the UX designer before tickets are cut,
+unless it records a difference that the approved design note already lists under its open
+questions: that amendment follows the design rather than changing it, so it lands on the
+design PR's branch and goes back to nobody. Run the checker again after every amendment.
 
 ## Boundaries
 

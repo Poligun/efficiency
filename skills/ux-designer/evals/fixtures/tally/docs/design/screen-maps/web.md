@@ -14,9 +14,9 @@ transactions-tab | account-panel | account | web/src/home/TransactionsTab.tsx | 
 rules-tab | account-panel | account | web/src/home/RulesTab.tsx | The categorisation rules of the selected account.
 statement-retention | account-panel | account | - | How long uploaded statement files are kept.
 imports | web | household | - | The household's statement imports page.
-import-upload | imports | household | - | The upload of one statement file and the choice of its account.
+import-upload | imports | household | - | The upload of one statement file, the choice of its account and, for a CSV file, the mapping of its columns.
 import-review | imports | account | - | One statement's parsed transactions before the commit, with likely duplicates marked.
-import-history | imports | household | - | Every import of the household, newest first, with undo.
+import-history | imports | household | - | Every import of the household, newest first, with filters, a search and undo.
 settings | web | instance | web/src/settings/SettingsPage.tsx | The settings of the whole installation.
 backups | settings | instance | web/src/settings/Backups.tsx | The backup schedule and the result of the last backup.
 users | settings | instance | web/src/settings/Users.tsx | The installation's sign-in accounts and their households.

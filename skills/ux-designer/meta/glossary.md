@@ -10,10 +10,12 @@ such as requirements, screen map, scope, design seam and design pass, are define
   each screen, the interactions, the components, the copy placeholders, the inventory
   estimate, the rule self-check and the owner's notes. Its shape is
   [references/design-note-template.md](../references/design-note-template.md).
-- **Structure pass**: the step that precedes any mock (rule UX-11). It records, for every
-  region the epic places or sits beside, whether the region is new, stays, moves or goes,
-  and checks each region against the scope it reads (UX-10), entity links (UX-12), text
-  beyond labels and status (UX-9) and the inventory budget (UX-4).
+- **Structure pass**: the step that precedes any mock (rule UX-11). It derives the task
+  flow from the stories and names the screens, steps, dialogs and pages the flow
+  needs. It then records, for every region the epic places or sits beside, whether the
+  region is new, stays, moves, splits, merges or goes, and checks each region against the
+  scope it reads (UX-10), entity links (UX-12), text beyond labels and status (UX-9) and
+  the inventory budget (UX-4).
 - **Mock**: one state of a screen built from the component layer with fixture props and
   no side effects, registered as a row of a state table. The approved mock is production
   presentational code that the wiring tasks build on.

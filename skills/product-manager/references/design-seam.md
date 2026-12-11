@@ -29,8 +29,8 @@ form:
   root, that holds one `<app-id>.md` map per app and optionally a `README.md` that is not
   a map.
 
-The `ux-designer` skill's `scripts/check_design_note.py` reads the `- Scopes:` line in
-the same form, and two more lines:
+The `ux-designer` skill's `scripts/check_design_note.py` reads the `- Scopes:` and
+`- Screen maps:` lines in the same form, and four more:
 
 - `- Form factors:` followed by backticked form-factor names, such as `laptop` or
   `popup`: the form factors any of the repository's state tables may name. The line is
@@ -38,6 +38,9 @@ the same form, and two more lines:
   skill's generic guideline file.
 - `- Design system:` read for the words `Material 3` only. When they appear, a design
   note's rule self-check also covers M3-6.
+- `- Checks:`, `- Screenshot suite:` and `- Copy scan:`, read for the words
+  `not yet available` only. When a line holds them, every rule that tool enforces needs
+  a row in the design note's rule self-check whose result contains `not run`.
 
 Every other line is read by the skills as prose, so its wording may vary.
 

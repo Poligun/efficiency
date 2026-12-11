@@ -30,7 +30,9 @@ account it belongs to, so that its transactions reach Tally without typing.
 
 The story is met when a CSV or OFX file from each bank in the research note parses on
 the server. An OFX file names its account, so the matching account is preselected when
-one exists. The member sees the parse's progress, because a statement holds up to about
+one exists. A CSV file has no standard layout, so before the parse the member maps its
+columns to the date, the amount and the payee, and states its decimal separator and its
+date format. The member sees the parse's progress, because a statement holds up to about
 8,400 rows.
 
 States: loading (the member sees the parse's progress), empty (the member learns that
@@ -44,7 +46,8 @@ that a wrong file or a duplicate never reaches the account.
 
 Likely duplicates, with the same date, amount and payee as a transaction already on the
 account, are marked and skipped unless the member includes them. Certain duplicates, an
-OFX `FITID` already on the account, are skipped and cannot be included.
+OFX `FITID` already on the account, are skipped and cannot be included. The member sorts the parsed transactions
+by date, payee or amount, and includes or skips every likely duplicate at once.
 
 States: populated, no empty (US-1's empty state ends the flow before review), no loading
 (the parsed transactions arrive with the end of US-1's loading state), failure (the
@@ -56,10 +59,11 @@ As a member, I want to see every import of my household and undo one, so that a
 statement imported into the wrong account or twice leaves no trace.
 
 The history lists every import of the household, newest first, whatever account is
-selected. Each import in the history carries a sentence explaining that undoing it
-removes every transaction it added, and that an import whose transactions were edited
-can no longer be undone. A member undoes an import as a whole, until any of its
-transactions is edited.
+selected, and the member narrows it by account, by member and by a date range, and
+searches it by file name. Each import in the history carries a sentence explaining that
+undoing it removes every transaction it added, and that an import whose transactions
+were edited can no longer be undone. A member undoes an import as a whole, until any of
+its transactions is edited.
 
 States: populated, empty (the member learns that the household has imported nothing
 yet), loading, failure (the history fails to load, and the member can load it again).
@@ -86,6 +90,10 @@ The epic is done when the app meets these goals:
   it went into and the member who ran it.
 - G-5: Undoing an import removes every transaction it added, and nothing else.
 - G-6: One retention period applies to every statement file the installation stores.
+- G-7: A CSV statement parses only after the member has mapped its date, amount and payee
+  columns and stated its decimal separator and date format.
+- G-8: The history narrows by account, by member and by date range, and by a search on
+  file names.
 
 ## Screen-map placement
 

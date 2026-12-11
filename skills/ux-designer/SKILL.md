@@ -45,7 +45,9 @@ Classify the request by its starting point:
   review steps below.
 
 When neither fits, such as an epic with no requirements file, say that the product
-manager runs first and stop.
+manager runs first and stop. The product manager skips the design pass for an epic that
+touches a single existing control and adds, moves or removes no region; when you are
+handed such an epic, say that the pass does not apply and stop.
 
 ## Read the design seam
 
@@ -62,7 +64,7 @@ note's rule self-check lists each such check as not run.
 
 | Unavailable field | Blocked step | What runs instead |
 |---|---|---|
-| Component layer, State tables | the mocks | The states tables in the design note specify each state, and the owner approves the note; the first wiring task builds the mocks as state-table rows. The returned copy waits in `copy.json` in the design directory. |
+| Component layer, State tables | the mocks | The states tables in the design note specify each state, and the owner's approval of the note sets the requirements' status. The first task is then a mock task: its PR holds the mocks and goldens, the owner reviews it against the note, and wiring tasks wait for its merge. The returned copy waits in `copy.json` in the design directory. |
 | Screenshot suite, Update goldens | the goldens | Nothing; the note states that no golden exists. |
 | Checks | the measurable rules | The rule self-check lists UX-1 to UX-8 and M3-1 to M3-5 as not run. |
 | Copy scan | the scan of the returned copy | Read each returned string against copy.md, and label the copy unscanned. |
@@ -93,18 +95,32 @@ placements hold:
 python "$SKILL_DIR/../product-manager/scripts/check_requirements.py" docs/product/<epic>-<slug>.md --seam .claude/design.md
 ```
 
+Exit 0 is the handoff. On exit 1 (errors) or exit 3 (a UX-10 candidate the owner has not
+resolved), stop: report the checker's output and hand the file back to the product
+manager. Design nothing from a requirements file that fails its own check.
+
 ### 2. Run the structure pass
 
-Run the structure pass (UX-11) over the screen map before any mock. Cover every region
-the requirements place and every region beside them in the same parent. For each region,
-decide one change: new, stays, moves to another parent, or goes. Then apply the judgment
-rules to the result:
+Run the structure pass (UX-11) before any mock. Start from the task, not from the map:
+derive the user's path through the stories, story by story, and decide which screens,
+steps, dialogs and pages that path needs. Propose a split, a merge, a sequence of steps,
+a dialog or a separate page wherever the flow calls for one. Record this in the note's
+task flow, and say what moves, splits, merges or goes at the level of screens before
+turning to regions.
+
+Then cover every region the requirements place and every region beside them in the same
+parent. For each region, decide one change: new, stays, moves to another parent, splits
+into new regions, merges into another region, or goes. Then apply the judgment rules to
+the result:
 
 - **UX-10.** Name the data each region reads, and compare its scope with the scope of its
   nearest ancestor whose scope is not `none`. Read the stories and goals for the data,
   never the scope label alone: a requirements file can label a region with its parent's
-  scope while its stories read a wider one. Move a region that sits inside a scope it
-  does not read, and remove a region that restates the selected scope's identity.
+  scope while its stories read a wider one. The product-manager checker tests only a
+  region whose labelled scope is wider than its ancestor's, so a label copied from the
+  parent's scope, and a region that restates the selected scope's identity, are cases
+  only this pass catches. Move a region that sits inside a scope it does not read, and
+  remove a region that restates the selected scope's identity.
 - **UX-12.** List every entity name each state renders, and find in the screen map the
   view each one opens. A name with a view links to it; a name with no view of its own
   links to its owner's view; a name with no view at all, such as a person's in an app
@@ -115,14 +131,14 @@ rules to the result:
   the region or in the confirmation of the action it warns about, or nowhere.
 - **UX-4.** Estimate each state's interactive elements, messages and words against the
   budget row for its surface and state kind. A state over the budget gets a restructure
-  in this pass, or the owner's waiver later.
+  in this pass, such as a split or a sequence of steps, or the owner's waiver later.
 - **M3-6.** On Material 3, choose each collection's component by what the user does with
   its items.
 
 A requirement whose presentation breaks a rule is designed to the rule, not to the
 requirement. Cite the rule ID in the pass, and list the difference under the note's open
-questions as an amendment for the product manager. A move of a region the requirements
-place is such an amendment too. Edit the screen map only for regions the requirements do
+questions as an amendment for the product manager. A move, split or merge of a region the
+requirements place is such an amendment too. Edit the screen map only for regions the requirements do
 not place, such as a region as built that the design restructures; the product manager
 updates the lines of placed regions with the amendment.
 
@@ -130,8 +146,9 @@ updates the lines of placed regions with the amendment.
 
 Write `docs/design/<epic>-<slug>/design-note.md`, with the requirements file's
 `<epic>-<slug>`, from `references/design-note-template.md`. The structure pass opens it,
-and the states tables follow; each state names its kind, its form factors from the seam,
-and a fixture summary. Every string is a placeholder id in the placeholder table: the
+and the states tables follow; each state names the story states it serves, its kind,
+its form factors from the seam, and a fixture summary. Every state a story's States line
+lists needs a row. Every string is a placeholder id in the placeholder table: the
 note and the mocks hold no copy.
 
 ### 4. Build the mocks
@@ -187,7 +204,9 @@ states to look at first. Then read the owner's input:
 
 - **Comments.** Read the comment file the seam names. Each note carries a state, a form
   factor, an element and text. For each open note, change the design, set the note
-  `addressed`, and add a reply of one line that names the change. Never close a note;
+  `addressed`, and add a reply of one line that names the change. When the requested
+  change would break a rule, reply instead with the rule ID and an alternative that
+  meets the request's intent, and leave the decision to the owner. Never close a note;
   only the owner closes one. Log each note and reply in the design note's owner's notes.
 - **Sketches.** Read every Excalidraw file in the design directory: its text elements,
   shapes and arrows. A sketch is an input to the design and never its source of truth;
@@ -205,15 +224,20 @@ the product-manager checker again. When no mock could be built, the approval cov
 design note; record that in the owner's notes.
 
 Put the mocks, the goldens, the design note, any screen-map change and the status line
-in one design PR, and open it when the owner asks. The design PR merges before any wiring
-task starts.
+in one design PR, and open it when the owner asks. Hand each amendment the note lists to
+the product manager, whose amendment entry and screen-map lines land on the design PR's
+branch, so the PR's map diff shows every move. The design PR merges only once those are
+in, and before any wiring task starts. When no mock could be built, the design PR holds
+the note and the status line, and the first task after it is a mock task: its PR holds
+the mocks and their goldens, the owner reviews it against the note, and every wiring task
+waits for its merge.
 
 Report to the owner: the note's path, each move and removal with its rule ID, each
 amendment for the product manager, each missing component, and each step that could not
 run. The next step is the ticket step of the tracker seam, `.claude/tracker.md`, once
-the design PR has merged and the product manager has landed the amendments. Cut no
-tickets unless the owner asks; when asked, follow the tracker seam, and point each wiring
-task at the design note and the states it wires.
+the design PR has merged. Cut no tickets unless the owner asks; when asked, follow the
+tracker seam, put the mock task first when no mock exists, and point each task at the
+design note and the states it builds or wires.
 
 ## Review mode
 
@@ -229,6 +253,7 @@ Read these inputs for the surface the owner names:
   laid out as `__screenshots__/<platform>/<form-factor>/<scheme>/<locale>/<state>.png` under the
   seam's goldens path
 - its inventory output and its known-findings file
+- the design note of each epic that built the surface, for the justifications it records
 - the output of the seam's checks command, run over the surface
 - the screen map of its app, and the UX-principles layer
 
@@ -240,7 +265,9 @@ for the judgment rules only, and name the measurable rules the review could not 
 Apply the judgment rules to every state: UX-9, UX-10, UX-11's question of whether the
 surface's structure still fits its regions, UX-12 and, on Material 3, M3-6. Read each
 check's findings, and look in the goldens for measurable defects a check missed, such as
-text drawn over a control. A finding the known-findings file waives is known, not new.
+text drawn over a control. A finding the known-findings file waives is known, not new,
+up to the waived value; a count above the waived value is a new finding. A departure a
+design note justifies by rule ID is reported as known, with the note's path.
 
 ### 3. Report
 
@@ -267,9 +294,9 @@ Draft one issue per finding, or one per restructure that resolves several, throu
 tracker seam's create-issue operation: `type/bug` for a defect, `type/idea` for a
 restructure or a missing feature, with the labels the seam requires. Each body is a thin
 pointer: the rule ID, the state, the form factor, the element, the golden's path and the
-screen map's line, never a restatement of the guideline. A screen that needs backend
-work gets one thin issue that points at the screen and names what it needs. Show the
-owner each title and its labels, and file only the issues the owner confirms.
+screen map's line, never a restatement of the guideline. For a screen that needs
+backend work, propose one thin issue that points at the screen and names what it needs.
+Show the owner each title and its labels, and file only the issues the owner confirms.
 
 ## Boundaries
 
@@ -278,7 +305,8 @@ owner each title and its labels, and file only the issues the owner confirms.
 - Write no copy; the Fable sub-session writes every string.
 - Write no wiring: no data fetching, no state management and no service code. Mocks are
   presentational code only.
-- Design no backend; file one thin issue that points at the screen that needs it.
+- Design no backend; propose one thin issue that points at the screen that needs it,
+  and file it only on the owner's confirmation.
 - Cut no tickets unless the owner asks.
 - In review mode, edit nothing.
 - Never claim that a check ran when its command is unavailable or was not run.

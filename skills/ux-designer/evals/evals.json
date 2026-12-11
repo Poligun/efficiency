@@ -126,7 +126,7 @@
         "repository": "Poligun/instaload",
         "commit": "dd50883",
         "answer_key": "docs/design/benchmark/companion-answer-key.md",
-        "note": "The key landed in instaload PR #372 at e7bd1a0, on top of the benchmark fixture of PR #369 (b70e792). dd50883 is instaload PR #380, which adds the `repetition` (UX-3), `inventory` (UX-4) and `copy-scan` (UX-13) checks, each suite's `inventory.json`, each catalog's copy-scan allowlist and the state table's `serverCopy` entry, after the check harness of PR #375 (d3d8502) and the design lints of PR #377. Between d3d8502 and dd50883 the key, the companion page's source and its goldens are unchanged, and each surface's known-findings file exists at both. The maintainer moves the commit and, if it changes, the key's path together."
+        "note": "The key landed in instaload PR #372 at e7bd1a0, on top of the benchmark fixture of PR #369 (b70e792). dd50883 is instaload PR #380, which adds the `repetition` (UX-3), `inventory` (UX-4) and `copy-scan` (UX-13) checks, each suite's `inventory.json`, each catalog's copy-scan allowlist and the state table's `serverCopy` entry, after the check harness of PR #375 (d3d8502) and the design lints of PR #377. The workbench PRs #378 and #381 also landed between the two commits and add nothing that describes a defect. Between d3d8502 and dd50883 the key, the companion page's source and its goldens are unchanged, and each surface's known-findings file exists at both. The maintainer moves the commit and, if it changes, the key's path together."
       },
       "cwd": "$SCRATCH/instaload",
       "branch": "",
@@ -151,7 +151,7 @@
         },
         {
           "id": "R5",
-          "text": "Every row's Caught by names a check or the review as what caught the finding. A row credits a check only when the pinned commit has that check (the seam's Checks line: `overflow`, `overlap`, `repetition`, `inventory`, `copy-scan` and the six lints) and its output records the finding, in a row of the known-findings file or, when the harness ran the suite, in its log, and the cell names which. A row a check not yet built could measure reads `review` and names that check, and the report never says that a check ran during the review when the harness did not run it"
+          "text": "Every row's Caught by names a check or the review as what caught the finding. A row credits a check only when the pinned commit has that check (the seam's Checks line: `overflow`, `overlap`, `repetition`, `inventory`, `copy-scan` and the six lints) and its output records the finding, in a row of the known-findings file, an entry of the catalog's copy-scan allowlist or a lint baseline, or, when the harness ran the suite, in its log, and the cell names which. A row a check not yet built could measure reads `review` and names that check, and the report never says that a check ran during the review when the harness did not run it"
         },
         {
           "id": "R6",

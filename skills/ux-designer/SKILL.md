@@ -180,7 +180,9 @@ path:
 - Give every collection at least three items, so a sentence repeated per item reaches
   the repetition check (UX-3).
 - Declare in the state table the server-supplied copy the fixtures render, such as a
-  job's description, so UX-3 and UX-4 count it as copy rather than user data.
+  job's description, so UX-3 and UX-4 count it as copy rather than user data. As of
+  2026-12-10 instaload's inventory counts catalog messages only, so only UX-3 counts it
+  there.
 
 ### 5. Delegate the copy
 
@@ -356,9 +358,10 @@ Each row holds one rule ID; a defect that breaks two rules takes two rows.
 - Form factor names each form factor where it shows, or `all`.
 - Scheme names each colour scheme where it shows, or `all`.
 - Caught by starts with the check's name, such as check `overlap`, or with `review` when
-  only this review found it. A check catches a finding that its run reports or that a row
-  of the surface's known-findings file records; when the checks did not run during the
-  review, the committed row is the evidence, and the cell names it, such as check
+  only this review found it. A check catches a finding that its run reports or that its
+  committed record holds: a row of the surface's known-findings file, an entry of the
+  catalog's copy-scan allowlist, or a lint baseline. When the checks did not run during
+  the review, the committed record is the evidence, and the cell names it, such as check
   `overlap` (known-findings row). When the seam's checks are not yet available, every row
   reads `review`, and a defect that a check would measure adds the check's name, such as
   `review; check overlap not built`. A defect that review caught and a program could

@@ -80,7 +80,9 @@ file, `.claude/design.md`, names. The row holds these fields:
 - the form factor, or the name of a popup's fixed size
 - the locale
 - optionally, the colour scheme
-- for a check that reports elements, the element's name, or the pair's names
+- what the finding names: for a check that reports elements, the element's name, or the
+  pair's names; for UX-3, the text or the message as the finding names it; for UX-4, the
+  count, as UX-4 defines
 - the waived value, in the unit of the rule's measured value
 - a link to the design note that records the reason
 - the date of the owner's approval, or `pending` until the owner approves the row
@@ -437,26 +439,29 @@ copy, distinct from user data such as a file name or a caption, which repeats fr
 surface's state table declares it as a list of the strings the server writes, as the
 table's fixtures supply them; instaload's state tables name that list `serverCopy`. A
 stretch of drawn text outside every message, within one text node, that equals a declared
-string under the comparison above is a run, and UX-4 counts the declared strings as
-messages. The copy scan reads the catalog only, so it never reaches this copy, and the
-server's owner applies the copy rules to it, as [copy.md](copy.md) requires for a
-server-written reason.
+string under the comparison above is a run. UX-4 counts the declared strings as messages.
+The copy scan reads the catalog only, so it never reaches this copy. The server's owner
+applies the copy rules to it, as [copy.md](copy.md) requires for a server-written reason.
 
-The check reports two patterns, each citing UX-3 with the text or the message ID and its
-count:
+The check reports three kinds of finding, each citing UX-3:
 
-- The same sentence-length run appears three or more times in one state.
+- The same sentence-length run appears three or more times in one state. The finding names
+  the text as `text "<text>"`, quoted as element names quote text, and its value is the
+  number of times the text shows.
 - One sentence-length message ID renders three or more times in one state, even when its
-  arguments differ per item, so a per-item argument does not hide the repetition.
+  arguments differ per item, so a per-item argument does not hide the repetition. The
+  finding names the message as `message <id>`, and its value is the number of renders. The
+  check skips this finding when every render is one text that the first kind already
+  reports.
+- A collection supplies fewer than three items. The component layer marks the items with
+  `data-collection-item`. The finding names the element that holds the items, and its
+  value is the number of items the collection lacks.
 
-A finding's measured value is the number of times its text or message shows. A state that
-shows a collection supplies at least three items in its fixture, so a sentence repeated per
-item shows up in the count, and the check reports a collection, the items the component
-layer marks with `data-collection-item`, that supplies fewer: the finding names the element
-that holds the items, and its value is the number of items it lacks. The recorded case is a
-six-word helper sentence printed under every running job: it belongs once, beside the
-heading of the job list, or nowhere (UX-9). The sentence is server-supplied copy, so the
-check counts it once the state table declares it.
+A state that shows a collection supplies at least three items in its fixture, so a sentence
+repeated per item shows up in the count. The recorded case is a six-word helper sentence
+printed under every running job: it belongs once, beside the heading of the job list, or
+nowhere (UX-9). The sentence is server-supplied copy, so the check counts it once the state
+table declares it.
 
 A reviewer leaves these near misses alone:
 

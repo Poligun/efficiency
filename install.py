@@ -40,6 +40,8 @@ SKILLS_DIR = os.path.join(REPO_DIR, "skills")
 TECH_WRITING = "tech-writing"
 MARK_OPEN = "<!-- tech-writing-digest v1 -->"
 MARK_CLOSE = "<!-- /tech-writing-digest -->"
+_REPARSE_POINT = 0x400        # FILE_ATTRIBUTE_REPARSE_POINT
+_NAME_SURROGATE = 0x20000000  # the IsReparseTagNameSurrogate bit of a reparse tag
 
 
 class InstallError(Exception):
@@ -64,8 +66,28 @@ def is_junction(path: str) -> bool:
         return False
 
 
+def is_surrogate_reparse_point(path: str) -> bool:
+    """True on Windows for any reparse point that stands in for another name.
+
+    Symlinks and junctions carry the name-surrogate bit, and so does the
+    IO_REPARSE_TAG_LX_SYMLINK entry that `ln -s` from WSL leaves on a Windows
+    drive. Windows Python reports that entry as neither a symlink nor a
+    junction, so an install run from WSL into the Windows home would otherwise
+    block every later native run.
+    """
+    if os.name != "nt":
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    is_reparse = getattr(st, "st_file_attributes", 0) & _REPARSE_POINT
+    return bool(is_reparse and getattr(st, "st_reparse_tag", 0) & _NAME_SURROGATE)
+
+
 def is_link(path: str) -> bool:
-    return os.path.islink(path) or is_junction(path)
+    return (os.path.islink(path) or is_junction(path)
+            or is_surrogate_reparse_point(path))
 
 
 def make_link(target: str, link: str) -> str:
@@ -92,8 +114,9 @@ def link_skill(name: str, tree: str, dry_run: bool) -> None:
         return
     os.makedirs(tree, exist_ok=True)
     if os.path.lexists(link):
-        # Removes the link only; on Windows this covers directory symlinks
-        # and junctions too. The target's contents are never touched.
+        # Removes the link only; on Windows this covers directory symlinks,
+        # junctions and WSL-made links too. The target's contents are never
+        # touched.
         os.unlink(link)
     kind = make_link(target, link)
     print(f"linked {link} -> {target} ({kind})")

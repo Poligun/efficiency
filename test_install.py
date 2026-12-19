@@ -43,6 +43,55 @@ def target_of(link):
     return os.path.normcase(os.path.realpath(link))
 
 
+def make_lx_symlink(path, target):
+    """Write the reparse point that `ln -s` from WSL leaves on a Windows drive."""
+    import ctypes
+    import struct
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel32.DeviceIoControl.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+        wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPVOID]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    open(path, "w").close()
+    # IO_REPARSE_TAG_LX_SYMLINK data: a version word, then the UTF-8 target.
+    data = struct.pack("<I", 2) + target.encode("utf-8")
+    buf = struct.pack("<IHH", 0xA000001D, len(data), 0) + data
+    generic_write, open_existing = 0x40000000, 3
+    open_reparse_point = 0x00200000
+    fsctl_set_reparse_point, fsctl_delete_reparse_point = 0x000900A4, 0x000900AC
+    handle = kernel32.CreateFileW(path, generic_write, 0, None, open_existing,
+                                  open_reparse_point, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    returned = wintypes.DWORD()
+
+    def ioctl(code, payload):
+        if not kernel32.DeviceIoControl(handle, code, payload, len(payload),
+                                        None, 0, ctypes.byref(returned), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    try:
+        ioctl(fsctl_set_reparse_point, buf)
+        try:
+            os.lstat(path)
+        except OSError as e:
+            # A sandboxed or virtualized temp directory can refuse every later
+            # open of this tag, deletion included. Strip the tag through the
+            # handle still open, so the temp directory can be cleaned up.
+            ioctl(fsctl_delete_reparse_point, struct.pack("<IHH", 0xA000001D, 0, 0))
+            raise unittest.SkipTest(f"filesystem refuses WSL reparse points: {e}")
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 class TestDiscovery(unittest.TestCase):
     def test_finds_every_skill_and_skips_workspaces(self):
         skills = install.discover_skills()
@@ -144,6 +193,17 @@ class TestInstall(unittest.TestCase):
                 install.install(self.home, ["repo-index"], None, dry_run=False)
         self.assertLinked(self.tree, "repo-index")
         self.assertTrue(install.is_junction(link))
+
+    @unittest.skipUnless(os.name == "nt", "WSL reparse points are Windows-only")
+    def test_repoints_a_link_made_from_wsl(self):
+        os.makedirs(self.tree)
+        link = os.path.join(self.tree, "repo-index")
+        make_lx_symlink(link, "/home/someone/efficiency/skills/repo-index")
+        self.assertFalse(os.path.islink(link))
+        self.assertTrue(install.is_link(link))
+        proc = run_install(self.home, "--skill", "repo-index")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertLinked(self.tree, "repo-index")
 
     def test_real_directory_aborts_before_any_change(self):
         os.makedirs(os.path.join(self.tree, "tech-writing"))

@@ -1,0 +1,252 @@
+"""Prepare the directories of one run: a pristine extract, a working copy and a skills copy.
+
+Everything the agent under test may read sits in the run directory. The pristine extract
+and the manifest of the prepared working copy sit in the grader's directory. Stdlib only.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import glob
+import hashlib
+import io
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+
+from spec import EvalSpec
+
+WORK_DIR = "work"
+SKILLS_DIR = "skills"
+
+
+class PrepareError(RuntimeError):
+    """The run directory cannot be prepared as the eval declares."""
+
+
+def enclosing_git_repository(path: str) -> str | None:
+    """The nearest ancestor of path, or path itself, that holds a `.git` entry."""
+    current = os.path.abspath(path)
+    while True:
+        if os.path.exists(os.path.join(current, ".git")):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def extract_commit(repository: str, commit: str, subdir: str, destination: str) -> list[str]:
+    """Extract `git archive <commit>[:<subdir>]` into destination; return the links it skipped."""
+    treeish = f"{commit}:{subdir}" if subdir else commit
+    proc = subprocess.run(["git", "-C", repository, "archive", "--format=tar", treeish], capture_output=True)
+    if proc.returncode != 0:
+        raise PrepareError(f"git archive {treeish} failed in {repository}: {proc.stderr.decode('utf-8', 'replace').strip()}")
+    os.makedirs(destination)
+    skipped = []
+    with tarfile.open(fileobj=io.BytesIO(proc.stdout)) as tar:
+        for member in tar:
+            if member.issym() or member.islnk():
+                # A link needs a privilege on Windows and could point outside the copy.
+                skipped.append(member.name)
+                continue
+            try:
+                tar.extract(member, destination, filter="data")
+            except TypeError:  # Python older than 3.12 has no extraction filters.
+                tar.extract(member, destination)
+    return skipped
+
+
+def _remove(root: str, pattern: str) -> list[str]:
+    matches = glob.glob(os.path.join(glob.escape(root), *pattern.rstrip("/").split("/")))
+    if not matches:
+        raise PrepareError(f"withhold_files: {pattern} matches nothing in the working copy; the pin or the list has moved")
+    removed = []
+    for path in sorted(matches):
+        if pattern.endswith("/") and not os.path.isdir(path):
+            raise PrepareError(f"withhold_files: {pattern} names a directory, and {path} is a file")
+        shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+        removed.append(os.path.relpath(path, root).replace(os.sep, "/"))
+    return removed
+
+
+def _delete_text(root: str, item: dict) -> None:
+    path = os.path.join(root, *item["file"].split("/"))
+    try:
+        with open(path, encoding="utf-8", newline="") as fh:
+            text = fh.read()
+    except OSError as e:
+        raise PrepareError(f"delete_text: {item['file']}: {e.strerror}") from e
+    found = text.count(item["text"])
+    if found != item["count"]:
+        raise PrepareError(
+            f"delete_text: {item['file']} holds the anchor text {found} time(s), not {item['count']}; the pin or the anchor has moved"
+        )
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text.replace(item["text"], ""))
+
+
+def reduce_screen_map(text: str, placeholder: str) -> tuple[str, int]:
+    """Keep a screen map's heading and fields 1 to 4 of each region line; return it with the line count.
+
+    Field 5, the description, becomes the placeholder, so each line keeps the five fields
+    the product-manager checker requires. Field 6 and all prose are dropped.
+    """
+    text = text.replace("\r\n", "\n")
+    heading = next((line for line in text.split("\n") if line.startswith("# ")), None)
+    if heading is None:
+        raise PrepareError("reduce_screen_maps: a map has no `# ` heading")
+    rows = []
+    for block in re.findall(r"```text\n(.*?)```", text, flags=re.S):
+        for line in block.split("\n"):
+            if line.startswith("#"):
+                continue
+            parts = line.split(" | ")
+            if len(parts) >= 4:
+                rows.append(" | ".join(parts[:4] + [placeholder]))
+    return heading + "\n\n```text\n" + "\n".join(rows) + "\n```\n", len(rows)
+
+
+def _reduce_maps(root: str, item: dict) -> dict[str, int]:
+    directory = os.path.join(root, *item["dir"].split("/"))
+    if not os.path.isdir(directory):
+        raise PrepareError(f"reduce_screen_maps: {item['dir']} is not a directory of the working copy")
+    done = {}
+    for name in sorted(os.listdir(directory)):
+        if not name.endswith(".md") or name in item["keep"]:
+            continue
+        path = os.path.join(directory, name)
+        with open(path, encoding="utf-8", newline="") as fh:
+            reduced, rows = reduce_screen_map(fh.read(), item["placeholder"])
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(reduced)
+        done[f"{item['dir']}/{name}"] = rows
+    if not done:
+        raise PrepareError(f"reduce_screen_maps: {item['dir']} holds no map to reduce")
+    return done
+
+
+def apply_withholding(spec: EvalSpec, working_copy: str) -> dict:
+    """Apply the eval's removals, clause deletions and map reductions to the working copy."""
+    removed = []
+    for pattern in spec.removals:
+        removed += _remove(working_copy, pattern)
+    for item in spec.delete_text:
+        _delete_text(working_copy, item)
+    reduced = {}
+    for item in spec.reduce_screen_maps:
+        reduced.update(_reduce_maps(working_copy, item))
+    return {
+        "removed": removed,
+        "text_deleted_in": [item["file"] for item in spec.delete_text],
+        "screen_maps_reduced": reduced,
+    }
+
+
+def copy_skills(spec: EvalSpec, skills_root: str, destination: str) -> list[str]:
+    """Copy the eval's skills without evals/, scripts/test_*.py and the declared withholds.
+
+    Returns the paths left out, relative to the skills root's parent.
+    """
+    left_out: list[str] = []
+    unmatched = set(spec.skill_withholds)
+
+    def withheld(rel: str, is_dir: bool) -> bool:
+        parts = rel.split("/")  # skills/<skill>/...
+        inside = parts[2:]
+        builtin = (
+            (is_dir and inside == ["evals"])
+            or (is_dir and inside[-1:] == ["__pycache__"])
+            or (not is_dir and len(inside) == 2 and inside[0] == "scripts" and fnmatch.fnmatchcase(inside[1], "test_*.py"))
+        )
+        declared = False
+        for pattern in spec.skill_withholds:
+            if pattern.endswith("/") and not is_dir:
+                continue
+            if fnmatch.fnmatchcase(rel, pattern.rstrip("/")):
+                declared = True
+                unmatched.discard(pattern)
+        return builtin or declared
+
+    for skill in spec.skills:
+        source = os.path.join(skills_root, skill)
+        if not os.path.isfile(os.path.join(source, "SKILL.md")):
+            raise PrepareError(f"{source} holds no SKILL.md")
+
+        def ignore(directory: str, names: list[str], _source=source, _skill=skill) -> set[str]:
+            out = set()
+            below = os.path.relpath(directory, _source).replace(os.sep, "/")
+            for name in names:
+                rel = "/".join(p for p in ("skills", _skill, "" if below == "." else below, name) if p)
+                if withheld(rel, os.path.isdir(os.path.join(directory, name))):
+                    out.add(name)
+                    if name != "__pycache__":
+                        left_out.append(rel)
+            return out
+
+        shutil.copytree(source, os.path.join(destination, skill), ignore=ignore)
+    if unmatched:
+        raise PrepareError(f"withhold_files: {', '.join(sorted(unmatched))} matches nothing in the copied skills")
+    return sorted(left_out)
+
+
+def manifest(root: str) -> dict[str, str]:
+    """The SHA-256 of every file under root, by its path relative to root."""
+    out = {}
+    for directory, _dirs, files in os.walk(root):
+        for name in files:
+            path = os.path.join(directory, name)
+            with open(path, "rb") as fh:
+                out[os.path.relpath(path, root).replace(os.sep, "/")] = hashlib.sha256(fh.read()).hexdigest()
+    return out
+
+
+def ensure_pristine(spec: EvalSpec, repository: str, commit: str, pristine: str) -> list[str]:
+    """Extract the pinned commit once per eval; later runs reuse the extract."""
+    marker = pristine + ".commit"
+    if os.path.isdir(pristine):
+        recorded = ""
+        if os.path.isfile(marker):
+            with open(marker, encoding="utf-8") as fh:
+                recorded = fh.read().strip()
+        if recorded != commit:
+            raise PrepareError(f"{pristine} holds commit {recorded or 'unknown'}, not {commit}; use another --out or delete it")
+        return []
+    skipped = extract_commit(repository, commit, spec.fixture_subdir, pristine)
+    with open(marker, "w", encoding="utf-8") as fh:
+        fh.write(commit + "\n")
+    return skipped
+
+
+def prepare_run(spec: EvalSpec, arm: str, pristine: str, run_dir: str, skills_root: str) -> dict:
+    """Build run_dir: the working copy, work/ and, for the with-skill arm, skills/."""
+    for path in (run_dir, pristine):
+        inside = enclosing_git_repository(path)
+        if inside:
+            raise PrepareError(f"{path} lies inside the git repository {inside}; a run needs a directory outside any repository")
+    if os.path.exists(run_dir):
+        raise PrepareError(f"{run_dir} exists; delete it, and its grader directory, to run it again")
+    if spec.working_copy in (WORK_DIR, SKILLS_DIR) or "/" in spec.working_copy:
+        raise PrepareError(f"harness.working_copy: {spec.working_copy!r} must be one directory name other than {WORK_DIR} and {SKILLS_DIR}")
+    working_copy = os.path.join(run_dir, spec.working_copy)
+    os.makedirs(run_dir)
+    shutil.copytree(pristine, working_copy)
+    report = apply_withholding(spec, working_copy)
+    os.makedirs(os.path.join(run_dir, WORK_DIR))
+    report["skills_left_out"] = []
+    if arm == "with_skill":
+        report["skills_left_out"] = copy_skills(spec, skills_root, os.path.join(run_dir, SKILLS_DIR))
+    report["manifest"] = manifest(working_copy)
+    return report
+
+
+def diff_against_manifest(working_copy: str, before: dict[str, str]) -> dict[str, list[str]]:
+    """The files a run added to, removed from or changed in the prepared working copy."""
+    after = manifest(working_copy)
+    return {
+        "added": sorted(set(after) - set(before)),
+        "removed": sorted(set(before) - set(after)),
+        "changed": sorted(p for p in set(after) & set(before) if after[p] != before[p]),
+    }

@@ -22,11 +22,6 @@ step names them:
   UX-13, the form factors, the inventory budget, and how findings are named and waived.
 - [references/guidelines-material3.md](references/guidelines-material3.md): rules M3-1
   to M3-6, for an app on Material 3.
-
-In both guideline files a rule's own text, up to its near misses, is what you apply in
-design and in review. The `Measurement` subsection after it records how one
-implementation's check or lint measures the rule; read it when a finding's name, value or
-exemption needs explaining, not to decide whether a screen holds the rule.
 - [references/copy.md](references/copy.md): part one is the brief for the copy
   sub-session; part two specifies the copy scan.
 - [references/design-note-template.md](references/design-note-template.md): the design
@@ -35,6 +30,12 @@ exemption needs explaining, not to decide whether a screen holds the rule.
   the comment file's format.
 - `$SKILL_DIR/../product-manager/references/screen-map.md`: the screen map format and
   the UX-10 test.
+
+In both guideline files a rule's own text, up to its near misses, is what you apply in
+design and in review. The `Measurement` subsection after it records how one
+implementation's check or lint measures the rule. Read it when a finding's name, value or
+exemption needs explaining; whether a screen holds a rule is settled by the rule's own
+text.
 
 All human-facing prose you write, the design note, the review report and every issue
 body, holds the house voice: invoke the `tech-writing` skill in write mode before
@@ -216,8 +217,8 @@ command. For every finding, fix the design or justify it by rule ID in the note.
 justified UX-4 excess becomes a waiver only on the owner's approval, as a row in the
 surface's known-findings file. A row that only renames an existing finding's element, at
 an equal or lower value, replaces the old row without a new approval, as the generic
-guideline's section on known findings and waivers states. Then run the note's checker, and fix every error before
-the owner sees the design:
+guideline's section on known findings and waivers states. Then run the note's checker,
+and fix every error before the owner sees the design:
 
 ```bash
 python "$SKILL_DIR/scripts/check_design_note.py" docs/design/<epic>-<slug>/design-note.md --seam .claude/design.md

@@ -24,7 +24,11 @@ names. The script reads the two guideline files and reports these failures:
   measurement subsection, a judgment rule with one, a measurement heading
   that does not name an implementation, a date and a commit, an empty
   measurement subsection, a near-miss list that sits after the measurement
-  heading, or a rule part with no text of its own
+  heading, a level-4 heading of another kind after the measurement heading,
+  a rule part with no text of its own, a shared section of the generic file
+  (Rule IDs and enforcement, Form factors, Inventory budget) that does not
+  end in a level-3 measurement subsection, or measurement headings of one
+  file that name different implementations, dates or commits
 
 Each rule holds two kinds of text (issue #76). The rule part comes first:
 the Enforced by line, the rule's own text and its near misses. A rule that a
@@ -122,6 +126,11 @@ MEASUREMENT = re.compile(r"^Measurement \(([^,()]*[^,()\s]), as of "
 MEASUREMENT_FORM = ("'Measurement (<implementation>, as of <YYYY-MM-DD>, "
                     "<commit>)'")
 RULE_MEASUREMENT_LEVEL = 4
+SHARED_MEASUREMENT_LEVEL = 3
+# The shared sections of the generic file, each of which ends in a level-3
+# measurement subsection.
+SHARED_SECTIONS = ("Rule IDs and enforcement", "Form factors",
+                   "Inventory budget")
 JUDGMENT = "judgment"
 
 BUDGET_SECTION = "## Inventory budget"
@@ -145,6 +154,8 @@ class Rule:
     # measurement heading of the section with whether text follows it.
     near_miss_line: int | None = None
     measurements: list[tuple[int, bool]] = field(default_factory=list)
+    # The first level-4 heading of another kind after a measurement heading.
+    trailing_subsection: int | None = None
     # Whether the rule part holds text besides the Enforced by line and the
     # near-miss list.
     rule_text: bool = True
@@ -227,9 +238,13 @@ def parse_rules(text: str, file: str) -> list[Rule]:
         subheadings = [(i, HEADING.match(line)) for i, line in section
                        if HEADING.match(line)]
         measurements = []
+        trailing = None
         for position, (number, heading) in enumerate(subheadings):
             if not (len(heading.group(1)) == RULE_MEASUREMENT_LEVEL
                     and MEASUREMENT_START.match(heading.group(2))):
+                if (measurements and trailing is None
+                        and len(heading.group(1)) == RULE_MEASUREMENT_LEVEL):
+                    trailing = number + 1
                 continue
             stop = (subheadings[position + 1][0]
                     if position + 1 < len(subheadings) else end)
@@ -248,7 +263,7 @@ def parse_rules(text: str, file: str) -> list[Rule]:
         rules.append(Rule(f"{family}-{int(digits)}", family, int(digits),
                           digits, match.group(3), file, index + 1,
                           enforcement, near_misses, near_miss_line,
-                          measurements, rule_text))
+                          measurements, trailing, rule_text))
     return rules
 
 
@@ -258,6 +273,7 @@ def measurement_headings(text: str, file: str) -> list[str]:
     lines = text.splitlines()
     outside = unfenced(lines)
     problems = []
+    pins: dict[tuple[str, ...], int] = {}
     for index, line in enumerate(lines):
         heading = HEADING.match(line) if outside[index] else None
         if not heading or not MEASUREMENT_START.match(heading.group(2)):
@@ -272,6 +288,41 @@ def measurement_headings(text: str, file: str) -> list[str]:
             datetime.date.fromisoformat(found.group(2))
         except ValueError:
             problems.append(f"{where}: '{found.group(2)}' is not a date")
+            continue
+        pins.setdefault(found.groups(), index + 1)
+    if len(pins) > 1:
+        named = "; ".join(f"'{', as of '.join(pin[:2])}, {pin[2]}' (line {line})"
+                          for pin, line in pins.items())
+        problems.append(f"{file}: the measurement headings name "
+                        f"{len(pins)} implementations, dates or commits, and "
+                        f"one file names one: {named}")
+    return problems
+
+
+def shared_sections(text: str) -> list[str]:
+    """Problems with the generic file's shared sections: each is present and
+    its last level-3 subsection is a measurement subsection."""
+    lines = text.splitlines()
+    outside = unfenced(lines)
+    headings = [(i, HEADING.match(line)) for i, line in enumerate(lines)
+                if outside[i] and HEADING.match(line)]
+    problems = []
+    for name in SHARED_SECTIONS:
+        start = next((position for position, (_, heading) in enumerate(headings)
+                      if len(heading.group(1)) == 2
+                      and heading.group(2) == name), None)
+        if start is None:
+            problems.append(f"generic: no '## {name}' section")
+            continue
+        last = None
+        for _, heading in headings[start + 1:]:
+            if len(heading.group(1)) <= 2:
+                break
+            if len(heading.group(1)) == SHARED_MEASUREMENT_LEVEL:
+                last = heading.group(2)
+        if last is None or not MEASUREMENT_START.match(last):
+            problems.append(f"generic: the section '{name}' does not end in a "
+                            f"'### ' + {MEASUREMENT_FORM} subsection")
     return problems
 
 
@@ -304,6 +355,11 @@ def check_structure(rule: Rule, where: str, enforcement: str | None
     if not body:
         problems.append(f"{where} has an empty measurement subsection "
                         f"(line {line})")
+    if rule.trailing_subsection is not None:
+        problems.append(f"{where} has another level-4 subsection (line "
+                        f"{rule.trailing_subsection}) after its measurement "
+                        f"heading (line {line}); the measurement subsection "
+                        "comes last")
     if rule.near_miss_line is not None and rule.near_miss_line > line:
         problems.append(f"{where} lists its near misses (line "
                         f"{rule.near_miss_line}) after its measurement "
@@ -429,6 +485,8 @@ def check(generic: str, material3: str,
     for text, file in ((generic, "generic"), (material3, "material3")):
         report.errors.extend(f"measurement: {problem}"
                              for problem in measurement_headings(text, file))
+    report.errors.extend(f"measurement: {problem}"
+                         for problem in shared_sections(generic))
 
     for family in FAMILY_FILE:
         known = sorted(int(i.split("-")[1]) for i in adr_rules
@@ -460,7 +518,8 @@ def format_report(report: Report,
                      "once, in the right file, with the ADR's text and "
                      "enforcement; each rule that a check or a lint enforces "
                      "has one measurement subsection and each judgment rule "
-                     "none; the budget table parses")
+                     "none; the shared sections end in theirs; the budget "
+                     "table parses")
     else:
         lines.append(f"FAIL: {len(report.errors)} problem(s)")
         lines.extend(f"  {error}" for error in report.errors)

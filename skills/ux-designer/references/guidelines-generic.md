@@ -100,13 +100,12 @@ The file answers to five rules:
   row the owner has not yet approved. The suite accepts a `pending` row exactly as it
   accepts a dated one, and the owner's approval replaces `pending` with the date.
 - A new row is a new waiver: it needs a design note and the owner's approval. The one
-  exception is the rename-only row, by the owner's rule of 2026-12-12. A change can give an
-  element a new name while its finding stays, as a move to another control library changes
-  tags and classes. Such a change replaces the old row with one that differs from it in
-  the element's name alone, at a value equal to or lower than the old one. The new row
-  keeps the old row's design note and its approval, a date or `pending`, and needs no new
-  waiver. A row at a higher value, or one for a finding the file did not hold, is a new
-  waiver.
+  exception is the rename-only row, by the owner's decision of 2026-12-12. A change can
+  give an element a new name while its finding stays, as a move to another control library
+  changes tags and classes. Such a change replaces the old row with one that keeps the old
+  row's rule, state, form factor, locale and scheme, names the element anew, and waives a
+  value equal to or lower than the old one. That row needs no new waiver. A row at a
+  higher value, or one for a finding the file did not hold, is a new waiver.
 
 In review, the designer reads a waived finding as known up to its waived value, and reads a
 `pending` row as a finding that no owner has accepted yet.
@@ -180,9 +179,8 @@ any other. The failure for a finding without a row prints the row a waiver would
 
 The suite does not tell a rename-only row from a new one. After a rename the old row fails
 because its finding no longer occurs, and the finding under its new name fails for lack of
-a row. The owner's rule governs who may write the replacement: the session that makes the
-change, without a new approval. Instaload's pull request 393 records the rule and its first
-use.
+a row. The owner's rule lets the change that renames an element write the replacement row
+without a new approval.
 
 ## Form factors
 
@@ -586,7 +584,8 @@ sentence-length from six words of its own, and the words an argument fills in ar
 "Uploaded by {name}" holds two words however long the names are.
 
 Server-supplied copy is text that a server writes for the product and the screen renders as
-data, such as a job's description or a status line the server writes. The product's authors
+data, unformatted and without markers, such as a job's description or a status line the
+server writes. The product's authors
 write it, as they write the catalog, so it is counted copy. A surface's state table declares
 it as a list of the strings the server writes, as the table's fixtures supply them. The
 copy scan reads the catalog only, so it never reaches this copy. The server's owner applies
@@ -595,7 +594,8 @@ the copy rules to it, as [copy.md](copy.md) requires for a server-written reason
 A state that shows a collection supplies at least three items in its fixture, so a sentence
 repeated per item shows up in the count. The recorded case is a six-word helper sentence
 printed under every running job: it belongs once, beside the heading of the job list, or
-nowhere (UX-9).
+nowhere (UX-9). The sentence is server-supplied copy, so it counts once the state table
+declares it.
 
 In review, the designer reads down each collection and each group of like panels for a line
 that every item repeats, whether the line is identical or differs only in a name or a
@@ -721,8 +721,8 @@ In review, the designer reads each state in both schemes and looks first where a
 changes more than a colour's lightness: text on a tonal or tinted container, a placeholder,
 an outlined field on a surface of nearly its own colour, an icon button on a toolbar, and
 text over a picture. Text or a control over a picture or a gradient has no single
-background colour, so no program measures it; the designer judges it at the picture's
-lightest and darkest parts, and the design note records the judgment.
+background colour, so its contrast is undefined and the designer judges it, at the
+picture's lightest and darkest parts. The design note records the judgment.
 
 A reviewer leaves these near misses alone:
 
@@ -762,10 +762,11 @@ the backgrounds of the element's drawn ancestors and its own, with each ancestor
 applied to the group it draws, so an ancestor's opacity fades its background, its
 descendants and every layer painted inside it alike. The canvas is Chromium's dark canvas,
 `#121212`, where the root's `color-scheme` includes `dark` and either leaves `light` out or
-the page prefers dark, and white otherwise. A colour in any notation is read as sRGB. A background image
-whose every layer is a gradient of one colour, such as a dark-scheme elevation overlay,
-counts as those colours, top layer over the layers beneath. Any other background image, a
-true gradient or a gradient with a stop the check cannot read has no single colour, and it
+the page prefers dark, and white otherwise. A colour in any notation is read as sRGB. A
+background image whose every layer is a gradient of one colour, such as a dark-scheme
+elevation overlay, counts as those colours, top layer over the layers beneath. Any other
+background image, a true gradient or a gradient with a stop the check cannot read has no
+single colour, and it
 marks the pixel as a picture until an opaque background covers it.
 
 A text run's backdrop is more than its ancestors' backgrounds where a control library draws
@@ -819,8 +820,8 @@ Text over a picture drawn beside it has no single colour either. A picture is an
 whose background is an image or a true gradient. Text is over one when the picture is none
 of the text's ancestors and its box meets one of the text's rectangles by more than 1 CSS
 pixel on each axis, unless the text's own element, or an element between it and the nearest
-ancestor the two share, paints an opaque background at full opacity. The check reports such text, and such a
-control, as unmeasured, and the designer judges it.
+ancestor the two share, paints an opaque background at full opacity. The check reports such
+text, and such a control, as unmeasured, and the designer judges it.
 
 A control's identifying visuals are the borders and backgrounds of the HTML elements, and
 the fills and strokes of the SVG shapes, drawn in its scope, together with the background
@@ -898,21 +899,8 @@ In review, the designer asks of each horizontal offset which edge it belongs to,
 or the end of the line, and names it that way. Whether an icon that shows a direction, such
 as a back arrow, mirrors in a right-to-left locale is a review item that no lint reads.
 
-A reviewer leaves these near misses alone:
-
-- Block-axis properties such as `margin-top` and `bottom`; the rule names left and right
-  only.
-- Symmetric forms, such as two- and three-value `margin` and `padding` shorthands and
-  Tailwind's `mx-*` and `px-*`, which have the same effect in either direction.
-- Transforms, SVG coordinates and the direction of an icon. The lint does not read them, and
-  whether an arrow mirrors in a right-to-left locale is a review item.
-
-#### Measurement (instaload, as of 2026-12-19, 3534132)
-
-The lint reads style objects, CSS text in tagged templates and class names in UI source,
-rejects the physical horizontal forms below, and cites UX-6 with the logical replacement for
-each. It reads no `.css` file. A Tailwind pattern matches Tailwind's own scales only, so an
-app's class that merely starts with `left-` passes.
+The rule rejects the physical horizontal forms in this table, each in favour of its logical
+replacement:
 
 | Rejected | Logical replacement |
 |---|---|
@@ -929,6 +917,22 @@ app's class that merely starts with `left-` passes.
 | Tailwind `text-left`, `text-right`, `float-left`, `float-right` | `text-start`, `text-end`, `float-start`, `float-end` |
 | Tailwind `rounded-l-*`, `rounded-r-*`, `rounded-tl-*` and the other physical corners, `border-l-*`, `border-r-*` | `rounded-s-*`, `rounded-e-*`, `rounded-ss-*` and the other logical corners, `border-s-*`, `border-e-*` |
 | Tailwind `space-x-*` | `gap-x-*` on the flex or grid container |
+
+A reviewer leaves these near misses alone:
+
+- Block-axis properties such as `margin-top` and `bottom`; the rule names left and right
+  only.
+- Symmetric forms, such as two- and three-value `margin` and `padding` shorthands and
+  Tailwind's `mx-*` and `px-*`, which have the same effect in either direction.
+- Transforms, SVG coordinates and the direction of an icon. The lint does not read them, and
+  whether an arrow mirrors in a right-to-left locale is a review item.
+
+#### Measurement (instaload, as of 2026-12-19, 3534132)
+
+The lint reads style objects, CSS text in tagged templates and class names in UI source,
+rejects the physical horizontal forms of the rule's table, and cites UX-6 with the logical
+replacement for each. It reads no `.css` file. A Tailwind pattern matches Tailwind's own
+scales only, so an app's class that merely starts with `left-` passes.
 
 ### UX-7: Presentational code is side-effect free
 

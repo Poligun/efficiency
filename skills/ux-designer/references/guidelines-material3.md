@@ -49,8 +49,8 @@ library's own components are the library's.
 In review, the designer looks for the odd value: a 6 or 10 between a label and its field, a
 padding of 14 on one card among cards of 16, a row that sits two pixels off its neighbours.
 Such a value usually traces to an arbitrary value in a style (M3-4) or to a hand-written
-style where a step of the spacing scale belongs. The fix is the nearest step that keeps the
-layout, not a waiver.
+style where a step of the spacing scale belongs. The designer replaces it with the nearest
+step that keeps the layout.
 
 A reviewer leaves these near misses alone:
 
@@ -59,8 +59,8 @@ A reviewer leaves these near misses alone:
 - Positions that result from centring or from line height, such as a 20px label centred in a
   48px row; the check reads declared lengths, not measured offsets.
 - Spacing a control library sets for its own elements, which the app does not set: the
-  spacing inside their shadow trees, and the padding and margins a library element's own
-  stylesheet gives its host. Spacing the page declares for such a host still counts.
+  spacing inside their shadow trees, and the padding, margins and gaps a library element's
+  own stylesheet gives its host. Spacing the page declares for such a host still counts.
 
 #### Measurement (instaload, as of 2026-12-19, 3534132)
 
@@ -113,9 +113,9 @@ reach the elements of that tree only. The reading follows these rules:
   Tailwind's variants nest theirs. A nested selector is read as CSS nesting reads it, with
   `&` standing for the parent's selector.
 - The check skips the rules of `@container`, `@scope` and `@starting-style` blocks, whose
-  conditions it does not evaluate, so spacing a page sets only there counts as the host's
-  own. A stylesheet from another origin exposes no rules and declares nothing the check
-  can read.
+  conditions it does not evaluate, so spacing a page sets only there counts as the
+  library's. A stylesheet from another origin exposes no rules and declares nothing the
+  check can read.
 - The check does not resolve the cascade. One matching rule that sets the side is enough
   for the computed length to count, whichever declaration wins.
 
@@ -133,8 +133,8 @@ Enforced by: check `target-size`.
 Material 3's
 [accessibility guidance](https://m3.material.io/foundations/accessible-design/accessibility-basics)
 sets 48×48dp as the minimum target for any interactive element, whatever the size of its
-visible part. A smaller target is missed by a thumb, by a user with a tremor and by anyone
-on a moving train. The target is the area that takes the press and activates the control,
+visible part. A smaller target is easy to miss with a thumb, and harder still for a user
+with a tremor. The target is the area that takes the press and activates the control,
 not the area the control paints: a 24px icon inside a 48px icon button passes.
 
 Two controls cannot share one area. Where two targets would overlap, each counts only the
@@ -336,8 +336,8 @@ the layer wraps the control library in one place, a change of library or a fix t
 component lands in one package, and every screen draws a control the same way.
 
 In review, the designer checks that each control in a mock is a component of the layer. A
-control the layer lacks is a proposal to add a component to the layer, not a reason to reach
-past it from one screen.
+control the layer lacks is a proposal to add a component to the layer, and the screen waits
+for that component.
 
 A reviewer leaves these near misses alone:
 

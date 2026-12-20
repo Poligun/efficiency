@@ -30,10 +30,21 @@ ROWS = {
 }
 
 
+SHARED_MEASUREMENT = ("### Measurement (example-app, as of 2026-12-19, 0a1b2c3)"
+                      "\n\nHow the suite counts.\n\n")
+
+
+def shared(name: str, measurement: str | None = None) -> str:
+    """One shared section of the generic file, ending in its measurement."""
+    measurement = SHARED_MEASUREMENT if measurement is None else measurement
+    return f"## {name}\n\nWhat holds for every app.\n\n{measurement}"
+
+
 def budget(rows: str | None = None) -> str:
     if rows is None:
         rows = "".join(ROWS.values())
-    return "## Inventory budget\n\nThe budget:\n\n" + HEADER + rows + "\n"
+    return ("## Inventory budget\n\nThe budget:\n\n" + HEADER + rows + "\n"
+            + SHARED_MEASUREMENT)
 
 
 NEAR_MISSES = ("A reviewer leaves these near misses alone:\n\n"
@@ -59,10 +70,12 @@ def rule(rule_id: str, enforcement: str | None = None, text: str | None = None,
 
 
 def files(skip: tuple[str, ...] = (), extra_generic: str = "",
-          extra_material3: str = "", budget_text: str | None = None
-          ) -> tuple[str, str]:
+          extra_material3: str = "", budget_text: str | None = None,
+          leading: str | None = None) -> tuple[str, str]:
     budget_text = budget() if budget_text is None else budget_text
-    generic = "# Generic\n\n" + budget_text + "## Rules\n\n" + "".join(
+    if leading is None:
+        leading = shared("Rule IDs and enforcement") + shared("Form factors")
+    generic = "# Generic\n\n" + leading + budget_text + "## Rules\n\n" + "".join(
         rule(i) for i in cg.ADR_RULES if i.startswith("UX-") and i not in skip)
     material3 = "# Material 3\n\n## Rules\n\n" + "".join(
         rule(i) for i in cg.ADR_RULES if i.startswith("M3-") and i not in skip)
@@ -328,17 +341,73 @@ class TestMeasurement(unittest.TestCase):
         self.assertIn("no rule text", errors[0])
 
     def test_shared_section_measurement_is_held_to_the_form(self):
-        extra = "## Form factors\n\n### Measurement (example-app)\n\nDetail.\n"
-        generic, material3 = files()
-        errors = self.errors(extra + generic, material3)
+        leading = (shared("Rule IDs and enforcement")
+                   + shared("Form factors",
+                            "### Measurement (example-app)\n\nDetail.\n\n"))
+        errors = self.errors(*files(leading=leading))
         self.assertEqual(len(errors), 1)
-        self.assertTrue(errors[0].startswith("measurement: generic line 3"))
+        self.assertTrue(errors[0].startswith("measurement: generic line"))
+        self.assertIn("is not of the form", errors[0])
 
-    def test_shared_section_measurement_in_form_passes(self):
-        extra = ("## Form factors\n\n### Measurement (example-app, as of "
-                 "2026-12-19, 0a1b2c3d4e5f)\n\nDetail.\n")
+    def test_shared_section_without_measurement(self):
+        leading = (shared("Rule IDs and enforcement")
+                   + shared("Form factors", ""))
+        errors = self.errors(*files(leading=leading))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'Form factors' does not end in", errors[0])
+
+    def test_shared_section_missing(self):
+        errors = self.errors(*files(leading=shared("Form factors")))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("no '## Rule IDs and enforcement' section", errors[0])
+
+    def test_shared_section_with_a_subsection_after_its_measurement(self):
+        leading = (shared("Rule IDs and enforcement")
+                   + shared("Form factors")
+                   + "### Locales\n\nMore that holds for every app.\n\n")
+        errors = self.errors(*files(leading=leading))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'Form factors' does not end in", errors[0])
+
+    def test_budget_section_without_measurement(self):
+        text = budget().replace(SHARED_MEASUREMENT, "")
+        errors = self.errors(*files(budget_text=text))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'Inventory budget' does not end in", errors[0])
+
+    def test_material3_file_needs_no_shared_measurement(self):
+        extra = "## Rule IDs and enforcement\n\nAs in the generic file.\n"
+        self.assertTrue(cg.check(*files(extra_material3=extra)).ok)
+
+    def test_one_file_names_one_pin(self):
+        other = ("#### Measurement (example-app, as of 2026-12-20, 0a1b2c3)"
+                 "\n\nDetail.\n\n")
+        errors = self.errors(*self.replaced("UX-5", measurement=other))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("generic: the measurement headings name 2", errors[0])
+
+    def test_one_file_names_one_implementation(self):
+        other = ("#### Measurement (other-app, as of 2026-12-19, 0a1b2c3)"
+                 "\n\nDetail.\n\n")
+        errors = self.errors(*self.replaced("M3-2", measurement=other))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("material3: the measurement headings name 2", errors[0])
+
+    def test_the_two_files_may_name_different_pins(self):
         generic, material3 = files()
-        self.assertTrue(cg.check(extra + generic, material3).ok)
+        material3 = material3.replace("0a1b2c3", "4d5e6f7")
+        self.assertTrue(cg.check(generic, material3).ok)
+
+    def test_subsection_after_the_measurement(self):
+        errors = self.errors(*self.replaced(
+            "UX-1", measurement=MEASUREMENT + "#### Notes\n\nMore.\n\n"))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("another level-4 subsection", errors[0])
+
+    def test_subsection_before_the_measurement_passes(self):
+        generic, material3 = self.replaced(
+            "UX-1", measurement="#### Examples\n\nSome.\n\n" + MEASUREMENT)
+        self.assertTrue(cg.check(generic, material3).ok)
 
     def test_measurement_heading_in_a_fence_ignored(self):
         fence = "```markdown\n#### Measurement\n```\n"
@@ -361,8 +430,9 @@ class TestBudget(unittest.TestCase):
 
     def test_budget_table_missing(self):
         report = cg.check(*files(budget_text=""))
-        self.assertEqual(len(report.errors), 1)
-        self.assertTrue(report.errors[0].startswith("budget:"))
+        self.assertEqual(sorted(e.split(":")[0] for e in report.errors),
+                         ["budget", "measurement"])
+        self.assertIn("no '## Inventory budget' section", report.errors[-1])
 
     def test_row_missing(self):
         rows = "".join(v for k, v in ROWS.items() if k != ("popup", "dialog"))
@@ -434,7 +504,7 @@ class TestFences(unittest.TestCase):
 
     def test_other_heading_levels_ignored(self):
         extra = "## UX-1: Not a rule heading\n\n#### UX-2: Nor this\n"
-        self.assertTrue(cg.check(*files(extra_generic=extra)).ok)
+        self.assertTrue(cg.check(*files(extra_material3=extra)).ok)
 
 
 class TestCli(unittest.TestCase):

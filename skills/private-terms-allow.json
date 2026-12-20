@@ -1,0 +1,52 @@
+{
+  "entries": [
+    {
+      "pattern": "(ux|m3)-\\d+(, (ux|m3)-\\d+)*",
+      "reason": "Rule IDs. The guideline files in skills/ux-designer/references define them, so they are public by design."
+    },
+    {
+      "term": "spacing-grid",
+      "reason": "Check name of M3-1, defined in skills/ux-designer/references/guidelines-material3.md."
+    },
+    {
+      "term": "target-size",
+      "reason": "Check name of M3-2, defined in skills/ux-designer/references/guidelines-material3.md."
+    },
+    {
+      "term": "native-scrollbar",
+      "reason": "Check name of M3-3, defined in skills/ux-designer/references/guidelines-material3.md."
+    },
+    {
+      "term": "data-scrollable",
+      "reason": "Attribute the M3-3 check reads; part of the check contract that guidelines-material3.md publishes."
+    },
+    {
+      "pattern": "aria-[a-z]+",
+      "reason": "ARIA attribute names are a public web standard."
+    },
+    {
+      "pattern": "@[a-z-]+|(visibility|pointer-events|overflow|content-visibility|transform-style|color-scheme)(: [a-z0-9-]+)?",
+      "reason": "CSS at-rules, properties and declarations are a public web standard."
+    },
+    {
+      "term": "vitest/browser",
+      "reason": "Module specifier of the public vitest package."
+    },
+    {
+      "term": "top app bar",
+      "reason": "Material 3 component name."
+    },
+    {
+      "term": "interactive elements",
+      "reason": "Generic interface phrase; the generic guideline uses it for the count UX-4 budgets."
+    },
+    {
+      "term": "companion-page",
+      "reason": "App ID of the first adopter, named in the design seam reference's example values and in the review-mode eval's name; reviewed and merged in epic 43."
+    },
+    {
+      "term": "every-profile",
+      "reason": "Scope name of the first adopter, named in the design seam reference's example values; reviewed and merged in epic 43."
+    }
+  ]
+}

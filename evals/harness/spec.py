@@ -23,8 +23,11 @@ DEFAULT_DENIED_TOOLS = (
 
 HARNESS_KEYS = {
     "prompt", "skill_note", "model", "skills", "working_copy", "fixture_subdir", "delete_text", "reduce_screen_maps",
-    "setup_notes", "allowed_tools", "denied_tools", "scorer",
+    "setup_notes", "allowed_tools", "denied_tools", "scorer", "copy_agent",
 }
+
+# The agent types Claude Code ships; an eval that declares a copy agent denies each by name.
+BUILTIN_AGENTS = ("claude", "Explore", "general-purpose", "Plan", "web-fetch", "statusline-setup")
 
 
 class SpecError(ValueError):
@@ -59,6 +62,16 @@ class EvalSpec:
     denied_tools: list[str]
     scorer: Scorer | None
     owner_answers: str | None
+    copy_agent: dict | None = None
+    prompt_from_harness: bool = False
+
+    @property
+    def tool_names(self) -> list[str]:
+        """The bare names of the allowed tools, plus Agent when the eval declares a copy agent."""
+        names = [t.split("(", 1)[0] for t in self.allowed_tools]
+        if self.copy_agent and "Agent" not in names:
+            names.append("Agent")
+        return list(dict.fromkeys(names))
 
 
 def _strings(value, where: str) -> list[str]:
@@ -136,6 +149,16 @@ def parse_eval(document: dict, eval_id: str | int) -> EvalSpec:
             raise SpecError(f"{at}.metrics: expected an object of name to dotted path")
         scorer = Scorer(_relative(str(s.get("script", "")), at), _strings(s.get("args", []), f"{at}.args"), dict(metrics))
 
+    copy_agent = None
+    if "copy_agent" in harness:
+        c = harness["copy_agent"]
+        at = f"{where}: harness.copy_agent"
+        if not isinstance(c, dict) or set(c) != {"name", "model", "description", "prompt"} or not all(isinstance(v, str) and v for v in c.values()):
+            raise SpecError(f"{at}: expected an object with the non-empty strings name, model, description and prompt")
+        if c["name"] in BUILTIN_AGENTS:
+            raise SpecError(f"{at}: {c['name']} is a built-in agent type")
+        copy_agent = dict(c)
+
     fixture = entry.get("fixture") if isinstance(entry.get("fixture"), dict) else {}
     subdir = harness.get("fixture_subdir", "")
     return EvalSpec(
@@ -157,7 +180,9 @@ def parse_eval(document: dict, eval_id: str | int) -> EvalSpec:
         allowed_tools=_strings(harness.get("allowed_tools", list(DEFAULT_ALLOWED_TOOLS)), f"{where}: harness.allowed_tools"),
         denied_tools=_strings(harness.get("denied_tools", list(DEFAULT_DENIED_TOOLS)), f"{where}: harness.denied_tools"),
         scorer=scorer,
-        owner_answers=entry.get("owner_answers"),
+        owner_answers=_relative(entry["owner_answers"], f"{where}: owner_answers") if entry.get("owner_answers") else None,
+        copy_agent=copy_agent,
+        prompt_from_harness="prompt" in harness,
     )
 
 

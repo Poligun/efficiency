@@ -40,12 +40,14 @@ def aggregate(runs: list[dict], metric_names: list[str]) -> dict:
         "ok": len(counted),
         "void": sum(1 for r in runs if r["status"] == "void"),
         "failed": sum(1 for r in runs if r["status"] == "failed"),
+        "unscored": sum(1 for r in counted if r.get("unscored")),
         "cost_usd": round(sum((r.get("stats") or {}).get("total_cost_usd") or 0 for r in runs), 4),
         "metrics": {},
     }
     for name in metric_names:
         values = [r["metrics"][name] for r in counted if r.get("metrics", {}).get(name) is not None]
         out["metrics"][name] = {
+            "n": len(values),
             "values": values,
             "mean": round(sum(values) / len(values), 2) if values else None,
             "min": min(values) if values else None,
@@ -84,20 +86,27 @@ def render_markdown(summary: dict) -> str:
     out.append("")
     out.append(
         "A void run broke an audit rule and a failed run ended without a usable report; "
-        "neither counts toward the aggregate."
+        "neither counts toward the aggregate. An unscored run counts, and its report awaits the blinded "
+        "extraction that the harness README describes; each mean states the number of runs behind it."
     )
+    if summary.get("prompt_source") == "harness.prompt":
+        out.append("")
+        out.append(
+            "Both arms received the task of `harness.prompt`, not the eval's `prompt`, so these scores are not "
+            "directly comparable with records made before the harness."
+        )
     out += ["", "## Aggregate", ""]
     arms = list(summary["arms"])
     out.append("| Measure | " + " | ".join(ARM_TITLES[a] for a in arms) + " |")
     out.append("|---|" + "---|" * len(arms))
-    rows = [("Runs", "runs"), ("Runs that count", "ok"), ("Void runs", "void"), ("Failed runs", "failed"), ("Cost, USD", "cost_usd")]
+    rows = [("Runs", "runs"), ("Runs that count", "ok"), ("Void runs", "void"), ("Failed runs", "failed"), ("Unscored runs", "unscored"), ("Cost, USD", "cost_usd")]
     for title, key in rows:
         out.append(f"| {title} | " + " | ".join(_cell(summary["arms"][a]["aggregate"][key]) for a in arms) + " |")
     for name in names:
         cells = []
         for a in arms:
             m = summary["arms"][a]["aggregate"]["metrics"][name]
-            cells.append("-" if m["mean"] is None else f"{_cell(m['mean'])} (min {_cell(m['min'])}, max {_cell(m['max'])})")
+            cells.append("-" if m["mean"] is None else f"{_cell(m['mean'])} (n {m['n']}, min {_cell(m['min'])}, max {_cell(m['max'])})")
         out.append(f"| Mean {name} | " + " | ".join(cells) + " |")
     for arm in arms:
         out += ["", f"## {ARM_TITLES[arm]}", ""]
@@ -110,7 +119,7 @@ def render_markdown(summary: dict) -> str:
             status = {"void": "VOID", "failed": "FAILED"}.get(r["status"], r["status"])
             cells = [r["run"], status, (r.get("audit") or {}).get("tool_calls"), changed, stats.get("num_turns"), stats.get("total_cost_usd")]
             cells += [r.get("metrics", {}).get(n) for n in names]
-            cells.append("; ".join(r.get("reasons", [])) or "-")
+            cells.append("; ".join([*r.get("reasons", []), *([r["unscored"]] if r.get("unscored") else [])]) or "-")
             out.append("| " + " | ".join(_cell(c) for c in cells) + " |")
     out.append("")
     return "\n".join(out)

@@ -28,7 +28,8 @@ More prose about the defect.
 
 # Stands in for `claude -p`: reads the prompt on standard input and prints a stream-json
 # transcript. FAKE_CLAUDE_MODE selects a clean run, a denied command, a changed working
-# copy or a transcript without a result event.
+# copy, a transcript without a result event, a report without findings, or an agent that
+# asks the owner one question. Started with `--tools ""` it plays the scripted owner.
 FAKE_CLAUDE = r'''
 import json, os, sys
 prompt = sys.stdin.read()
@@ -36,7 +37,27 @@ args = sys.argv[1:]
 mode = os.environ.get("FAKE_CLAUDE_MODE", "clean")
 cwd = os.getcwd().replace("\\", "/")
 def emit(o): print(json.dumps(o), flush=True)
-emit({"type": "system", "subtype": "init", "cwd": cwd, "model": args[args.index("--model") + 1], "mcp_servers": [], "skills": [], "plugins": []})
+def flag(name): return args[args.index(name) + 1] if name in args else None
+session = flag("--resume") or flag("--session-id") or "s-1"
+emit({"type": "system", "subtype": "init", "cwd": cwd, "session_id": session, "model": flag("--model"), "mcp_servers": [],
+      "skills": [], "plugins": [{"name": "builtin-one", "path": "builtin"}], "memory_paths": None})
+def result(text):
+    emit({"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "duration_ms": 10, "total_cost_usd": 0.01,
+          "permission_denials": [], "session_id": session, "result": text})
+if flag("--tools") == "":
+    message = prompt.split("<message>")[1]
+    result("teal" if "?" in message else "NO_QUESTION")
+    sys.exit(0)
+if mode == "owner":
+    if "--resume" in args:
+        open("answer.txt", "w").write(prompt.strip() + "\n")
+        result("Recorded. Nothing further is needed.")
+    else:
+        result("Which colour do you prefer?")
+    sys.exit(0)
+if mode == "ask-forever":
+    result("Another question?")
+    sys.exit(0)
 calls = [("Read", {"file_path": cwd + "/src/app.txt"}), ("Bash", {"command": "ls docs && git status"})]
 if mode == "violation":
     calls.append(("Bash", {"command": "gh pr list"}))
@@ -47,15 +68,17 @@ for i, (name, tool_input) in enumerate(calls):
     emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"t{i}", "name": name, "input": tool_input}]}})
     emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": "ok"}]}})
 if mode != "noresult":
-    report = "FINDING one\nFINDING two\n" if "SKILL.md" in prompt else "FINDING one\n"
-    emit({"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "duration_ms": 10, "total_cost_usd": 0.01, "permission_denials": [], "result": report})
+    result("no table here\n" if mode == "unparsed" else "FINDING one\nFINDING two\n" if "SKILL.md" in prompt else "FINDING one\n")
 '''
 
-# Stands in for an eval's scorer: counts the findings of the report and proves it read the key.
+# Stands in for an eval's scorer: counts the findings of the report and proves it read the
+# key. A report without a finding is one it cannot parse, and it exits 2.
 FAKE_SCORER = r'''
 import json, sys
 text = open(sys.argv[2], encoding="utf-8").read()
 key = open(sys.argv[1], encoding="utf-8").read()
+if "FINDING" not in text:
+    sys.exit(2)
 print(json.dumps({"summary": {"found": text.count("FINDING")}, "unmatched": [1, 2], "key_seen": "KEY" in key}))
 '''
 
@@ -117,6 +140,8 @@ class Fixture(unittest.TestCase):
         git(self.repo, "init", "-q")
         write(self.repo, "src/app.txt", "first\n")
         write(self.repo, "docs/bench/key.md", "KEY D1\n")
+        write(self.repo, ".eval/owner.md", "- Colour: teal.\n")
+        write(self.repo, "docs/deep/er/test_notes.md", "nested\n")
         write(self.repo, "docs/adr/0046-secret.md", "the defects\n")
         write(self.repo, "docs/adr/0001-kept.md", "kept\n")
         write(self.repo, "docs/development.md", "The check reports the repeated text (answer key D2). It runs per state.\n")

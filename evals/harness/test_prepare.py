@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 
 import launch  # noqa: E402
 import prepare  # noqa: E402
-from harness_fixtures import Fixture, document, write  # noqa: E402
+from harness_fixtures import Fixture, document, git, write  # noqa: E402
 from spec import DEFAULT_ALLOWED_TOOLS, DEFAULT_DENIED_TOOLS, SpecError, parse_eval  # noqa: E402
 
 
@@ -111,6 +111,7 @@ class PrepareTest(Fixture):
             ({"withhold": "skills/alpha/scripts/gone.py"}, "matches nothing in the copied skills"),
             ({"delete_text": [{"file": "docs/development.md", "text": "absent"}]}, "0 time"),
             ({"reduce_screen_maps": [{"dir": "docs/none"}]}, "not a directory"),
+            ({"withhold": "docs/*/test_notes.md"}, "matches nothing in the working copy"),
         )
         for i, (change, message) in enumerate(cases):
             with self.subTest(message):
@@ -120,6 +121,32 @@ class PrepareTest(Fixture):
                 self.out = os.path.join(self.tmp, f"out-{i}")
                 with self.assertRaisesRegex(prepare.PrepareError, message):
                     self.prepared("with_skill", parse_eval(doc, 7))
+
+    def test_a_map_that_reduces_to_no_region_line_stops_the_preparation(self) -> None:
+        write(self.repo, "docs/maps/empty.md", "# Map\n\nProse only, and a table in another format.\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "three")
+        self.commit = git(self.repo, "rev-parse", "HEAD")
+        with self.assertRaisesRegex(prepare.PrepareError, "reduces to no region line"):
+            self.prepared("baseline", parse_eval(document(reduce_screen_maps=[{"dir": "docs/maps"}]), 7))
+
+    def test_one_glob_dialect_for_the_working_copy_and_the_skills_copy(self) -> None:
+        cases = {
+            "docs/*.md": ["docs/development.md"],
+            "docs/**/test_*.md": ["docs/deep/er/test_notes.md"],
+            "**/README.md": ["docs/design/screen-maps/README.md"],
+            "docs/adr/000?-kept.md": ["docs/adr/0001-kept.md"],
+            "**/er/": ["docs/deep/er"],
+        }
+        for pattern, expected in cases.items():
+            with self.subTest(pattern):
+                self.out = os.path.join(self.tmp, "out-" + str(list(cases).index(pattern)))
+                doc = document(delete_text=[], reduce_screen_maps=[])
+                doc["evals"][0]["withhold_files"] = ["skills/**/test_*.py", pattern]
+                run_dir, report = self.prepared("with_skill", parse_eval(doc, 7))
+                self.assertEqual(report["removed"], expected)
+                self.assertEqual(report["skills_left_out"][-2:], ["skills/alpha/scripts/test_tool.py", "skills/beta/scripts/test_beta.py"])
+        self.assertIsNone(prepare.pattern_regex("skills/*/test_*.py").match("skills/alpha/scripts/test_tool.py"))
 
     def test_a_run_directory_inside_a_git_repository_is_refused(self) -> None:
         pristine = os.path.join(self.out, "pristine")

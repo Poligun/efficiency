@@ -7,7 +7,6 @@ and the manifest of the prepared working copy sit in the grader's directory. Std
 from __future__ import annotations
 
 import fnmatch
-import glob
 import hashlib
 import io
 import os
@@ -59,17 +58,39 @@ def extract_commit(repository: str, commit: str, subdir: str, destination: str) 
     return skipped
 
 
+def pattern_regex(pattern: str) -> re.Pattern:
+    """One glob dialect for the working copy and the skills copy.
+
+    `*` and `?` stay inside one path segment, and a `**` segment stands for any number of
+    segments, none included. A trailing `/` is dropped here; the caller reads it as
+    "directories only".
+    """
+    out = []
+    for segment in pattern.rstrip("/").split("/"):
+        if segment == "**":
+            out.append("(?:[^/]+/)*")
+            continue
+        piece = "".join("[^/]*" if c == "*" else "[^/]" if c == "?" else re.escape(c) for c in segment)
+        out.append(piece + "/")
+    return re.compile("".join(out).rstrip("/") + r"\Z")
+
+
 def _remove(root: str, pattern: str) -> list[str]:
-    matches = glob.glob(os.path.join(glob.escape(root), *pattern.rstrip("/").split("/")))
+    regex, only_dirs = pattern_regex(pattern), pattern.endswith("/")
+    matches = []
+    for directory, dirs, files in os.walk(root):
+        below = os.path.relpath(directory, root).replace(os.sep, "/")
+        for name in sorted(dirs + ([] if only_dirs else files)):
+            rel = name if below == "." else f"{below}/{name}"
+            if regex.match(rel):
+                matches.append(rel)
+        dirs[:] = [d for d in dirs if (d if below == "." else f"{below}/{d}") not in matches]
     if not matches:
         raise PrepareError(f"withhold_files: {pattern} matches nothing in the working copy; the pin or the list has moved")
-    removed = []
-    for path in sorted(matches):
-        if pattern.endswith("/") and not os.path.isdir(path):
-            raise PrepareError(f"withhold_files: {pattern} names a directory, and {path} is a file")
+    for rel in matches:
+        path = os.path.join(root, *rel.split("/"))
         shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
-        removed.append(os.path.relpath(path, root).replace(os.sep, "/"))
-    return removed
+    return sorted(matches)
 
 
 def _delete_text(root: str, item: dict) -> None:
@@ -120,6 +141,8 @@ def _reduce_maps(root: str, item: dict) -> dict[str, int]:
         path = os.path.join(directory, name)
         with open(path, encoding="utf-8", newline="") as fh:
             reduced, rows = reduce_screen_map(fh.read(), item["placeholder"])
+        if rows == 0:
+            raise PrepareError(f"reduce_screen_maps: {item['dir']}/{name} reduces to no region line; the map's format has moved")
         with open(path, "w", encoding="utf-8", newline="") as fh:
             fh.write(reduced)
         done[f"{item['dir']}/{name}"] = rows
@@ -152,6 +175,7 @@ def copy_skills(spec: EvalSpec, skills_root: str, destination: str) -> list[str]
     """
     left_out: list[str] = []
     unmatched = set(spec.skill_withholds)
+    patterns = [(p, pattern_regex(p)) for p in spec.skill_withholds]
 
     def withheld(rel: str, is_dir: bool) -> bool:
         parts = rel.split("/")  # skills/<skill>/...
@@ -162,10 +186,10 @@ def copy_skills(spec: EvalSpec, skills_root: str, destination: str) -> list[str]
             or (not is_dir and len(inside) == 2 and inside[0] == "scripts" and fnmatch.fnmatchcase(inside[1], "test_*.py"))
         )
         declared = False
-        for pattern in spec.skill_withholds:
+        for pattern, regex in patterns:
             if pattern.endswith("/") and not is_dir:
                 continue
-            if fnmatch.fnmatchcase(rel, pattern.rstrip("/")):
+            if regex.match(rel):
                 declared = True
                 unmatched.discard(pattern)
         return builtin or declared

@@ -93,20 +93,79 @@ def _remove(root: str, pattern: str) -> list[str]:
     return sorted(matches)
 
 
-def _delete_text(root: str, item: dict) -> None:
-    path = os.path.join(root, *item["file"].split("/"))
-    try:
-        with open(path, encoding="utf-8", newline="") as fh:
-            text = fh.read()
-    except OSError as e:
-        raise PrepareError(f"delete_text: {item['file']}: {e.strerror}") from e
-    found = text.count(item["text"])
+THROUGH_LIMIT = 200  # the most characters a `through` deletion takes after its anchor
+
+
+def _passages(rel: str, text: str, item: dict) -> list[tuple[int, int]]:
+    """The spans a declaration deletes from one file's text.
+
+    With `through`, a span runs from the anchor to the first occurrence of that text on the
+    anchor's last line, within THROUGH_LIMIT characters. An anchor without it there stops
+    the preparation, so a declaration never deletes more than the end of one line.
+    """
+    spans, at = [], text.find(item["text"])
+    while at >= 0:
+        end = at + len(item["text"])
+        if item.get("through"):
+            line_end = text.find("\n", end)
+            window = text[end:min(len(text) if line_end < 0 else line_end, end + THROUGH_LIMIT)]
+            stop = window.find(item["through"])
+            if stop < 0:
+                raise PrepareError(
+                    f"delete_text: {rel}: the `through` text does not follow the anchor on its line within {THROUGH_LIMIT} characters; "
+                    "the pin or the declaration has moved"
+                )
+            end += stop + len(item["through"])
+        spans.append((at, end))
+        at = text.find(item["text"], end)
+    return spans
+
+
+def _delete_text(root: str, item: dict) -> list[dict]:
+    """Delete the anchor text from the file, or from the files a glob names; return each file changed with the characters deleted.
+
+    With a glob the count is the total over the files it matches, so an eval can name a
+    kind of file without naming the file that holds the text. With `through`, each
+    deletion runs from the anchor to the first occurrence of that text after it on the
+    same line, inclusive, so an eval can quote the start of a passage and not the passage.
+    """
+    is_glob = any(c in item["file"] for c in "*?")
+    if is_glob:
+        regex, files = pattern_regex(item["file"]), []
+        for directory, _dirs, names in os.walk(root):
+            below = os.path.relpath(directory, root).replace(os.sep, "/")
+            files += [rel for rel in ((n if below == "." else f"{below}/{n}") for n in sorted(names)) if regex.match(rel)]
+    else:
+        files = [item["file"]]
+    texts, spans = {}, {}
+    for rel in files:
+        try:
+            with open(os.path.join(root, *rel.split("/")), "rb") as fh:
+                data = fh.read()
+        except OSError as e:
+            raise PrepareError(f"delete_text: {rel}: {e.strerror}") from e
+        if item["text"].encode("utf-8") not in data:
+            continue
+        try:
+            texts[rel] = data.decode("utf-8")
+        except UnicodeDecodeError:
+            # A file that is not UTF-8 cannot be rewritten safely; it is passed over only while it holds no anchor.
+            raise PrepareError(f"delete_text: {rel} holds the anchor text and is not UTF-8, so the text cannot be deleted from it") from None
+        spans[rel] = _passages(rel, texts[rel], item)
+    found = sum(len(v) for v in spans.values())
     if found != item["count"]:
-        raise PrepareError(
-            f"delete_text: {item['file']} holds the anchor text {found} time(s), not {item['count']}; the pin or the anchor has moved"
-        )
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text.replace(item["text"], ""))
+        where = f"{item['file']} ({len(files)} file(s))" if is_glob else item["file"]
+        raise PrepareError(f"delete_text: {where} holds the anchor text {found} time(s), not {item['count']}; the pin or the anchor has moved")
+    changed = []
+    for rel in sorted(spans):
+        text, kept, last = texts[rel], [], 0
+        for start, end in spans[rel]:
+            kept.append(text[last:start])
+            last = end
+        with open(os.path.join(root, *rel.split("/")), "w", encoding="utf-8", newline="") as fh:
+            fh.write("".join(kept) + text[last:])
+        changed.append({"file": rel, "characters": sum(end - start for start, end in spans[rel])})
+    return changed
 
 
 def reduce_screen_map(text: str, placeholder: str) -> tuple[str, int]:
@@ -156,14 +215,15 @@ def apply_withholding(spec: EvalSpec, working_copy: str) -> dict:
     removed = []
     for pattern in spec.removals:
         removed += _remove(working_copy, pattern)
+    text_deleted_in: list[dict] = []
     for item in spec.delete_text:
-        _delete_text(working_copy, item)
+        text_deleted_in += _delete_text(working_copy, item)
     reduced = {}
     for item in spec.reduce_screen_maps:
         reduced.update(_reduce_maps(working_copy, item))
     return {
         "removed": removed,
-        "text_deleted_in": [item["file"] for item in spec.delete_text],
+        "text_deleted_in": text_deleted_in,
         "screen_maps_reduced": reduced,
     }
 

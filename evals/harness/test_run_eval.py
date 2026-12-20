@@ -224,6 +224,7 @@ class EndToEndTest(Fixture):
         self.assertEqual((run["status"], run["session_turns"]), ("ok", 2))
         self.assertEqual(run["stats"]["total_cost_usd"], 0.02)
         self.assertEqual(run["stats"]["owner_cost_usd"], 0.02)
+        self.assertEqual(run["stats"]["owner_answers_flagged"], 0)
         self.assertEqual(run["diff"]["added"], ["answer.txt"])
         self.assertEqual(self.read(self.run_dir("baseline"), "fixture", "answer.txt"), "teal\n")
         relay = json.loads(self.read(self.grader("baseline", "run-1", "relay.json")))
@@ -237,6 +238,26 @@ class EndToEndTest(Fixture):
         self.assertFalse(os.path.exists(os.path.join(self.run_dir("baseline"), "fixture", ".eval")))
         self.assertIn("- Colour: teal.", self.read(self.grader("pristine", ".eval", "owner.md")))
         self.assertEqual(self.read(self.grader("baseline", "run-1", "report.md")), "Recorded. Nothing further is needed.")
+
+    def test_an_owner_answer_that_reproduces_two_entries_is_flagged(self) -> None:
+        entries = run_eval.answer_entries("# Answers\n\nProse.\n\n- Colour: teal.\n- A request to review the design: ask for one more\n  pass over the empty state.\n\nMore prose.\n")
+        self.assertEqual([len(e) for e in entries], [2, 15])
+        self.assertEqual(run_eval.entries_reproduced(entries, "Teal."), [])
+        self.assertEqual(run_eval.entries_reproduced(entries, "Colour: teal"), [1])
+        self.assertEqual(run_eval.entries_reproduced(entries, "Please make one more pass over the empty state."), [2])
+        self.assertEqual(run_eval.entries_reproduced(entries, "No preference; use your recommendation."), [])
+
+        self.with_owner()
+        os.environ["FAKE_CLAUDE_MODE"] = "owner"
+        os.environ["FAKE_OWNER_REPLY"] = "Colour: teal. Also, one more pass over the empty state."
+        self.addCleanup(os.environ.pop, "FAKE_OWNER_REPLY", None)
+        code, _, err = self.main("--runs", "1", "--arms", "baseline")
+        self.assertEqual(code, 0, err)
+        relay = json.loads(self.read(self.grader("baseline", "run-1", "relay.json")))
+        self.assertEqual(relay[0]["flag"], "the answer reproduces 2 entries of the owner's answers")
+        self.assertEqual(relay[0]["entries_reproduced"], [1, 2])
+        self.assertNotIn("flag", relay[1])
+        self.assertEqual(self.record("baseline")["stats"]["owner_answers_flagged"], 1)
 
     def test_the_owner_relay_stops_at_its_cap(self) -> None:
         self.with_owner()

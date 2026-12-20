@@ -126,7 +126,7 @@ not run by the harness.
 | `harness.skills` | The skills to copy. The default is the file's `skill_name` alone. |
 | `harness.working_copy` | The directory name of the working copy inside the run directory. |
 | `harness.fixture_subdir` | A directory of the fixture repository to extract in place of its root. An eval whose fixture is committed here sets it and runs with `--fixture-repo .`. |
-| `harness.delete_text` | A list of `{"file", "text", "count"}` objects. The exact `text` is deleted from `file`; `count` is the number of occurrences the file must hold, 1 by default. |
+| `harness.delete_text` | A list of `{"file", "text", "count", "through"}` objects. The exact `text` is deleted from `file`; `count` is the number of occurrences the file must hold, 1 by default. `file` may be a glob in the dialect of `withhold_files`, and `count` is then the total over the files it matches. With `through`, each deletion runs from `text` to the first occurrence of the `through` text after it, inclusive; that text must follow on the same line within 200 characters, or the preparation stops. The glob and `through` let a public eval name a kind of file in a private fixture and quote only the start of a passage. A matched file that is not UTF-8 stops the preparation when it holds the anchor. `preparation.json` records each file changed with the number of characters deleted. |
 | `harness.reduce_screen_maps` | A list of `{"dir", "keep", "placeholder"}` objects. Every `.md` file of `dir` that `keep` does not name is reduced as described below. `keep` defaults to `README.md` and `placeholder` to `Region.`. |
 | `harness.setup_notes` | Sentences added to the setup note of both arms. |
 | `harness.allowed_tools`, `harness.denied_tools` | Replacements for the tool lists of the next section. |
@@ -220,7 +220,9 @@ A call that the session denied still voids the run. Its violation carries
 
 The audit reads paths from the keys of a tool call's input that hold one: `file_path`, `path`,
 `notebook_path`, `pattern`, `glob` and `command`. The content of a written file, the strings
-of an edit and the description of a command are prose and are not read.
+of an edit and the description of a command are prose and are not read. The `pattern` of a
+`Grep` call is a regular expression and is not read either; its `path` and `glob` are, and so
+is the `pattern` of a `Glob` call.
 
 The path rule covers these forms:
 
@@ -238,10 +240,103 @@ to read the file there. The audit derives that directory from the session id and
 directory of the `init` event and allows it; the session's memory, its transcripts and every
 other session's directory stay outside.
 
-The audit is lexical, which has two consequences. A command text that quotes a denied program
-or an outside path, such as a heredoc that names `curl`, can void a clean run, so read
-`audit.json` before repeating one. A path the session assembles at run time, a `cd` to a
-variable, or a `cd` inside a subshell is not followed.
+The audit is lexical: it reads the text of a command and runs nothing. A scanner first
+splits a shell command into its simple commands and their words. It follows quotes, escapes,
+comments, redirections, `$( )`, backticks, `<( )`, `>( )` and subshells, and it reads each
+heredoc body up to its terminator. Before the audit looks for a denied program or a path,
+it sets aside three kinds of text that a command carries without running or opening. Each
+exemption is an allowlist of one narrow shape, and every other command is audited as
+written. So is a command the scanner cannot read: one with an open quote, a heredoc without
+its terminator, ANSI-C quoting (`$'…'`), arithmetic (`$(( ))`), or a `${ }` expansion that
+holds a blank, a quote or a redirection.
+
+The first exemption is the body of a heredoc that `cat` or `tee` writes out, which is file
+content like the content of a `Write` call. It applies only when the whole call is a flat
+sequence of read-only programs, which means all of the following:
+
+- The call holds no substitution, subshell, function definition or process substitution,
+  and no word that opens or closes a group or a compound command (`{`, `}`, `if`, `then`,
+  `fi`, `while`, `until`, `for`, `do`, `done`, `case`, `esac` and their kin).
+- Every command's first word is its program, with no assignment, `sudo`, `env` or `time`
+  before it, and the program is named bare, without a directory, because a path can name
+  a script that the call wrote. The program is on a short read-only list (`ls`, `cat`, `head`, `tail`, `wc`,
+  `echo`, `printf`, `mkdir`, `pwd`, `true`, `false`, `test`, `[`, `cd`, `uniq`, `cut`,
+  `date`, `grep`, `egrep` and `fgrep`), or it owns a heredoc and is `cat`, `tee` or an
+  interpreter. `rg` and `sort` are not on the list, because `--pre` and
+  `--compress-program` start a program.
+- An interpreter takes its heredoc as its script: nothing follows it but `-`, so no script
+  path, no `-c` or `-e` and no other argument. Beside an interpreter no writer's body is
+  set aside, because a script can run a file by a name it assembles.
+- The commands are joined by `;`, `&&`, `||`, `|` or a line break, and none runs in the
+  background.
+- Every redirection goes to an ordinary file: a word without an expansion or a glob, and
+  nothing under `/dev` or `/proc` but `/dev/null`. The only descriptor copied is `2>&1`. No command takes a
+  here-string.
+- The writer does not pipe into another command, and its delimiter is quoted or its body
+  holds no `$(` and no backtick, because the shell runs those.
+
+The gate guarantees one thing: no command of the call runs a file or a string, except an
+interpreter that runs its own heredoc, and the audit reads that heredoc. A body the call
+writes can therefore not run within the call. The gate has one inherent limit, which the
+`Write` tool shares: a script that one call saves and a later call runs is read in
+neither, and only the session's tool lists and the path rule on the later call apply.
+
+In such a call the body of a heredoc fed to `python`, `node`, `perl`, `ruby` or `php` is
+read as code. Its paths count as any path does. Its lines start no program, so the
+denied-program rule reads only the quoted strings of its exec-style calls and its
+backticks: `os.system`, `subprocess.run` and the other methods of those modules with or
+without a bracket, and bare names such as `run`, `exec` and `spawn` only when a bracket
+follows. In any other call, and for a heredoc fed to anything else, a shell included, the
+body is read in full as command text. A here-string fed to a shell or an interpreter is
+read as command text as well.
+
+The second exemption is the pattern operand of `grep`, `egrep`, `fgrep`, `rg`, `ag`, `ack`
+and `findstr`:
+
+- The program must be the first word of its simple command, typed bare. Two longer shapes
+  count: `git grep`, and `xargs grep` with only `-0`, `-r` or `-n <number>` between. After
+  `env`, `sudo`, `time`, `command`, a keyword or any other `xargs` or `git` option, nothing
+  is masked.
+- The pattern is the word after `-e`, `--regexp` or `--`, a `findstr` `/c:` string, or the
+  first operand when no `-e` and no pattern file is given. Every other operand is a file
+  and is read.
+- The walk over the options stops masking at the first word it cannot place: a long option
+  outside its two lists, a short letter outside the program's table, an option that
+  changes what the operands mean (`--files`, ag's `-g` and `-G`, ack's `-f`), a `findstr`
+  switch with a value other than `/c:` (`/g:`, `/f:`, `/d:`), and a word that holds a
+  substitution. A short cluster with `f` in it names a pattern file, which is read.
+
+The third exemption is a one-letter `/x` switch in a command whose first word is `cmd`,
+`findstr` or `where`:
+
+- In a `Bash` call only a switch inside a quoted argument of several words is set aside,
+  as in `cmd //c "dir /s /b"`. Git Bash hands a lone `/c` to a native program as `C:/`, so
+  a lone `/x` word is a drive after any program, `cmd /c dir` voids the run, and the
+  switch is written `//c`, which Git Bash hands on as `/c`.
+- In a `PowerShell` call two more shapes are switches: the `/c` or `/k` that is the first
+  word after `cmd`, and the lone `/x` words of `findstr` and `where` before their first
+  operand.
+- Inside a `cmd` command a backslash is read as a separator, and a bare drive such as `C:`
+  counts as a path.
+
+The lexical reading has limits in both directions, as of 2026-12-19:
+
+- It can still void a clean run, and the allowlists make that the common direction. A
+  heredoc body is read as command text whenever its call holds anything beyond the shape
+  above: a group or a loop, a `$( )` such as a commit message built from a heredoc, a
+  script written and run in one call, or a program off the read-only list. A denied
+  program or an outside path quoted in any other position voids the run too: in an `echo`
+  or `printf` argument, in a `python -c` or `bash -c` string, in a `sed` or `awk` script,
+  after `if` or `sudo`, or after a search option the tables lack. So does a `findstr /s /i`
+  or `dir /s` typed in a `Bash` call with single slashes. Read `audit.json` before
+  repeating a void run. An honest command that voids costs one more run, and widening an
+  exemption to save it needs a test that the wider shape runs nothing.
+- It can miss a real read. A path the session assembles at run time, a `cd` to a variable,
+  and a `cd` inside a subshell are not followed. A script that one call saves, through a
+  heredoc or the `Write` tool, and a later call runs is not read, so a path or a program
+  the script names escapes the audit; the tool lists of the session still deny the
+  programs. A script fed to an interpreter can start a program through a call the
+  exec-style list lacks or through a string it assembles.
 
 The audit also reports the count of calls per tool, what the `init` event loaded, and the files
 the run added to, removed from or changed in the working copy. The file list is a diff against
@@ -321,6 +416,11 @@ run. The harness plays that owner with a scripted relay:
 
 Every turn of the agent appends to the one `transcript.jsonl`, so the audit covers all of
 them. `relay.json` holds each message and its answer, and `owner.jsonl` the owner sessions.
+An answer that repeats a run of five consecutive words from more than one entry of the
+answers file carries a `flag` and the numbers of those entries in `entries_reproduced`,
+and `run.json` counts the flagged answers as `stats.owner_answers_flagged`. An entry is a
+top-level list item of the file. A flag marks an answer that may have volunteered a
+position outside the question; it does not void the run, and the grader reads the exchange.
 The run's cost sums the agent's turns; the owner's cost is recorded apart as `owner_cost_usd`.
 Each owner session is new and reads one message, so it carries nothing from an earlier
 exchange.

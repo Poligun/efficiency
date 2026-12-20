@@ -27,10 +27,12 @@ where it and the doc disagree, the doc wins:
 # Private sources
 
 This repository is public, and some skills are built from private sibling
-repositories. A PR built from a private source runs
+repositories. The author of a PR built from a private source runs
 `python skills/check_private_terms.py` on its diff before review and records
-the result in its Testing section; exit 3 means that no source was configured
-and nothing was checked. Reviewers, human or agent, are given the same
-constraint: a review quotes no string from the private source and names a
-finding by file and line. The script's docstring describes the configuration,
-which stays outside the repository.
+the exit code and the summary line in the Testing section, never a finding
+line; exit 3 means that nothing was checked. The check scans file content
+only. Commit messages, the PR title and body, and issue text are not scanned,
+so the author keeps them free of private strings. The author gives reviewers,
+human or agent, the same constraint: a review quotes no string from the
+private source and names a finding by file and line. The script's docstring
+describes the configuration, which stays outside the repository.

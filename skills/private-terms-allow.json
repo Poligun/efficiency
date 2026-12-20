@@ -25,8 +25,8 @@
       "reason": "ARIA attribute names are a public web standard."
     },
     {
-      "pattern": "(visibility|pointer-events|overflow|content-visibility|transform-style|color-scheme)(: [a-z0-9-]+)?",
-      "reason": "CSS properties and declarations are a public web standard."
+      "pattern": "@[a-z-]+|(visibility|pointer-events|overflow|content-visibility|transform-style|color-scheme)(: [a-z0-9-]+)?",
+      "reason": "CSS at-rules, properties and declarations are a public web standard."
     },
     {
       "term": "vitest/browser",

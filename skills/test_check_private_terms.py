@@ -58,6 +58,12 @@ class Filtering(unittest.TestCase):
         self.assertFalse(cpt.keep("Save your changes", 8))
         self.assertFalse(cpt.keep("Shared by", 8))
 
+    def test_generic_interface_nouns_are_common_words(self):
+        for phrase in ("Close the dialog", "Icon button", "Medlar tab", "Switch the quince card"):
+            with self.subTest(phrase):
+                self.assertFalse(cpt.keep(phrase, 8))
+        self.assertTrue(cpt.keep("medlar-tab", 8))
+
     def test_a_phrase_needs_two_distinctive_words(self):
         self.assertFalse(cpt.keep("Open the orchard", 8))
         self.assertTrue(cpt.keep("Prune the orchard", 8))
@@ -92,7 +98,12 @@ class Harvesters(unittest.TestCase):
         }))
         self.assertIn("quince scion", found)
         self.assertIn("quince scions", found)
-        self.assertFalse(any("plural" in term or "{" in term for term in found))
+        raw = "grafted {count, plural, one {# quince scion} other {# quince scions}} onto {name"
+        self.assertEqual([term for term in found if "{" in term], [raw])  # the raw message is a term too
+
+    def test_json_catalog_keeps_a_raw_message_whose_pieces_all_fail_the_filter(self):
+        found = harvested("json-catalog", json.dumps({"a": "{medlars} of {quinces} left"}))
+        self.assertEqual(list(found), ["medlars} of {quinces} left"])  # edge braces are trimmed
 
     def test_json_findings_reads_element_names(self):
         found = harvested("json-findings", json.dumps({"findings": [
@@ -102,11 +113,18 @@ class Harvesters(unittest.TestCase):
         self.assertEqual(found.get('q-shelf >> li.medlar-row "ripen the medlars'), "element name")
         self.assertEqual(found.get("q-shelf >> li.medlar-row"), "element name")
         self.assertEqual(found.get("li.medlar-row"), "element name")
+        self.assertNotIn("q-shelf", found)  # a step too short to keep
         self.assertEqual(found.get("ripen the medlars"), "quoted text")
         self.assertEqual(found.get("div.quincebox-root"), "element name")
         self.assertEqual(found.get("span.fig-chip"), "element name")
         self.assertNotIn("harvest-moon", found)  # a field that was not named
         self.assertFalse(any("#3" in term or "non-text" in term for term in found))
+
+    def test_json_findings_takes_every_selector_step_shaped_like_an_identifier(self):
+        found = harvested("json-findings", json.dumps({"element": 'grove-shell >> medlar-shelf >> button "Ripen"'}))
+        self.assertEqual(found.get("grove-shell"), "element name")
+        self.assertEqual(found.get("medlar-shelf"), "element name")
+        self.assertNotIn("button", found)
 
     def test_json_findings_named_fields_and_inventory_keys(self):
         body = json.dumps({"states": {"harvest-moon": {"laptop": {"words": 20}}, "frost-warning": {}}, "note": "medlar-ledger"})
@@ -195,6 +213,56 @@ class Matching(unittest.TestCase):
         hits = self.scan(self.matcher("Prune the quince trees"), "A defect: the page says \"Prune the", "  quince trees\" on every row.", start=40)
         self.assertEqual([(hit[1], hit[3]) for hit in hits], [(40, "prune the quince trees")])
 
+    def test_emphasis_marks_and_backticks_do_not_hide_a_term(self):
+        matcher = self.matcher("Prune the quince trees", "li.row >> quince-press")
+        for line in ("It says **Prune** the _quince_ trees.", "It says *Prune the quince trees*.",
+                     "It says `Prune` the `quince trees`.", "As in li.row >> `quince-press`."):
+            with self.subTest(line):
+                self.assertEqual(len(self.scan(matcher, line)), 1)
+
+    def test_snake_case_is_not_read_as_emphasis(self):
+        matcher = self.matcher("quince_press_count", "__medlar__.py")
+        self.assertEqual(len(self.scan(matcher, "x = quince_press_count + 1", "see __medlar__.py")), 2)
+        self.assertEqual(self.scan(self.matcher("quince press"), "the quince_press value"), [])
+
+    def test_a_term_wrapped_inside_comments_or_a_quotation_is_found(self):
+        matcher = self.matcher("Prune the quince trees")
+        cases = (
+            ("# The page says Prune the", "# quince trees on every row."),
+            ("    // The page says Prune the", "    // quince trees on every row."),
+            ("> The page says Prune the", "> quince trees on every row."),
+            (" * The page says Prune the", " * quince trees on every row."),
+            ("- The page says Prune the", "  quince trees on every row."),
+        )
+        for lines in cases:
+            with self.subTest(lines[0]):
+                self.assertEqual([hit[1] for hit in self.scan(matcher, *lines, start=3)], [3])
+
+    def test_a_marker_needs_a_space_to_be_dropped(self):
+        self.assertEqual(len(self.scan(self.matcher("#quince-press"), "#quince-press { color: red }")), 1)
+
+    def test_string_escapes_in_a_scanned_line_are_read(self):
+        matcher = self.matcher('li.row "Ripen the medlars"', "Prune the quince trees")
+        self.assertEqual(len(self.scan(matcher, '"note": "As in li.row \\u201cRipen the medlars\\u201d."')), 1)
+        self.assertEqual(len(self.scan(matcher, '"text": "Prune the\\nquince\\ttrees"')), 1)
+
+    def test_a_line_break_tag_is_a_space(self):
+        matcher = self.matcher("Prune the quince trees")
+        self.assertEqual(len(self.scan(matcher, "| Prune the<br>quince<BR/>trees | 3 |")), 1)
+
+    def test_an_added_line_that_starts_with_two_plus_signs_is_not_a_file_header(self):
+        diff = "\n".join([
+            "diff --git a/a.md b/a.md", "--- a/a.md", "+++ b/a.md", "@@ -4,2 +4,4 @@",
+            " context", "+++ b/other.md", "+quince-press", "--- not a header", " context",
+            "\\ No newline at end of file",
+        ])
+        lines = list(cpt.added_lines(diff))
+        self.assertEqual(lines, [("a.md", 5, "++ b/other.md"), ("a.md", 6, "quince-press")])
+
+    def test_a_hunk_header_without_counts_holds_one_line(self):
+        diff = "\n".join(["--- a/a.md", "+++ b/a.md", "@@ -3 +3 @@", "-old", "+quince-press", "--- a/b.md", "+++ b/b.md", "@@ -0,0 +1 @@", "+x"])
+        self.assertEqual(list(cpt.added_lines(diff)), [("a.md", 3, "quince-press"), ("b.md", 1, "x")])
+
     def test_a_blank_line_ends_the_joined_block(self):
         self.assertEqual(self.scan(self.matcher("Prune the quince trees"), "Prune the", "", "quince trees"), [])
 
@@ -205,7 +273,7 @@ class Matching(unittest.TestCase):
     def test_only_added_lines_are_scanned_and_numbered_by_the_new_file(self):
         diff = "\n".join([
             "diff --git a/a.md b/a.md", "--- a/a.md", "+++ b/a.md",
-            "@@ -10,3 +10,3 @@ heading",
+            "@@ -10,2 +10,2 @@ heading",
             " context with quince-press", "-removed quince-press", "+added quince-press",
             "@@ -30 +31,2 @@", "+nothing", "+quince-press again",
             "diff --git a/gone.md b/gone.md", "--- a/gone.md", "+++ /dev/null",
@@ -276,6 +344,50 @@ class CommandLine(unittest.TestCase):
         code, out, _ = self.check(self.clean)
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("CLEAN: 1 line(s)"))
+        self.assertIn("against 4 active term(s) (4 harvested, 1 more dropped by the filters, 0 allowlisted)", out)
+
+    def test_a_target_with_no_added_line_exits_3_unless_allowed(self):
+        deletion = self.write("deletion.diff", "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,2 +1 @@\n context\n-gone\n")
+        for diff in (deletion, self.write("empty.diff", "")):
+            with self.subTest(diff=os.path.basename(diff)):
+                code, out, err = self.check(diff)
+                self.assertEqual(code, 3)
+                self.assertEqual(out, "")
+                self.assertIn("NOT CHECKED: no added line", err)
+                code, out, _ = self.check(diff, "--allow-empty")
+                self.assertEqual(code, 0)
+                self.assertTrue(out.startswith("CLEAN: 0 line(s)"))
+
+    def test_empty_standard_input_exits_3(self):
+        with mock.patch.object(sys, "stdin", mock.Mock(buffer=io.BytesIO(b""))):
+            self.assertEqual(self.check("-")[0], 3)
+
+    def test_a_source_whose_files_yield_nothing_exits_3_unless_optional(self):
+        self.write("private/empty-terms.txt", "# only a comment\n\n")
+        self.write("private/web/empty.json", "{}")
+        for kind, path in (("lines", "empty-terms.txt"), ("json-catalog", "web/empty.json"), ("json-findings", "web/lang/en.json")):
+            with self.subTest(kind):
+                sources = [{"kind": "json-catalog", "path": "web/lang/*.json"}, {"kind": kind, "path": path}]
+                config = self.write("hollow.json", json.dumps({"root": "private", "sources": sources}))
+                code, _, err = self.check(self.clean, "--config", config)
+                self.assertEqual(code, 3)
+                self.assertIn(f"source 2 ({kind}) matches 1 file(s) and yields nothing", err)
+                sources[1]["optional"] = True
+                config = self.write("hollow.json", json.dumps({"root": "private", "sources": sources}))
+                self.assertEqual(self.check(self.clean, "--config", config)[0], 0)
+
+    def test_a_source_whose_values_are_all_dropped_still_counts_as_read(self):
+        self.write("private/web/short.json", json.dumps({"a": "Save", "b": "Cancel"}))
+        sources = [{"kind": "json-catalog", "path": "web/lang/*.json"}, {"kind": "json-catalog", "path": "web/short.json"}]
+        config = self.write("short.json", json.dumps({"root": "private", "sources": sources}))
+        self.assertEqual(self.check(self.clean, "--config", config)[0], 0)
+
+    def test_a_term_list_inside_the_repository_is_refused(self):
+        listed = self.write("inside/terms.txt", "medlars\n")
+        with mock.patch.object(cpt, "REPO", os.path.join(self.dir, "inside")):
+            code, _, err = self.check(self.leak, "--terms", listed)
+        self.assertEqual(code, 2)
+        self.assertIn("term list lies inside this repository", err)
 
     def test_no_configured_source_exits_3_and_says_nothing_was_checked(self):
         code, out, err = self.run_main("--diff-file", self.clean)
@@ -441,7 +553,7 @@ class ShippedAllowlist(unittest.TestCase):
 
     def test_the_agreed_public_identifiers_are_allowed(self):
         terms = cpt.Terms()
-        for term in ("UX-10, UX-12", "M3-2", "aria-hidden", "overflow: auto", "spacing-grid"):
+        for term in ("UX-10, UX-12", "M3-2", "aria-hidden", "overflow: auto", "spacing-grid", "@media", "@font-face"):
             terms.add(term, "listed term", filtered=False)
         terms.add("orchard-panel", "listed term", filtered=False)
         cpt.apply_allowlist(terms, cpt.DEFAULT_ALLOWLIST)

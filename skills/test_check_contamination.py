@@ -56,11 +56,21 @@ class DesignSkills(unittest.TestCase):
             ("ux-designer/SKILL.md", 2, "prune the quince trees"),
         ])
 
-    def test_meta_evals_and_test_files_are_exempt(self):
+    def test_meta_evals_and_script_tests_are_exempt(self):
         self.write("ux-designer/meta/glossary.md", "quince-press\n")
         self.write("ux-designer/evals/evals.json.md", "quince-press\n")
         self.write("ux-designer/scripts/test_check.py", "REGION = 'quince-press'\n")
         self.assertEqual(self.scan(), [])
+
+    def test_a_test_file_outside_scripts_is_not_exempt(self):
+        self.write("ux-designer/references/test_notes.py", "REGION = 'quince-press'\n")
+        self.write("ux-designer/scripts/helpers/test_deep.py", "REGION = 'quince-press'\n")
+        self.assertEqual([hit[0] for hit in self.scan()], [
+            "ux-designer/references/test_notes.py", "ux-designer/scripts/helpers/test_deep.py"])
+
+    def test_a_review_skill_test_file_is_scanned(self):
+        self.write("deep-code-review/scripts/test_scope.py", "x = 'seed-term-that-matches-nothing'\n")
+        self.assertEqual([hit[0] for hit in self.scan()], ["deep-code-review/scripts/test_scope.py"])
 
     def test_a_design_fixture_term_does_not_indict_a_review_skill(self):
         self.write("deep-code-review/SKILL.md", "The quince-press example.\n")

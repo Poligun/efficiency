@@ -25,8 +25,8 @@ Where the terms come from:
   `$SCRUB_TERMS_FILE`, else `~/.config/efficiency/scrub-terms.txt` (the list
   `bazel-monorepo/scripts/scrub_check.py` reads).
 
-A file named by a flag or a variable must exist. A configuration that lies
-inside this repository is a usage error, because neither the private paths
+A file named by a flag or a variable must exist. A configuration or a term
+list that lies inside this repository is a usage error, because neither the private paths
 nor the harvested terms may be committed. The configuration is JSON:
 
     {
@@ -47,15 +47,17 @@ nor the harvested terms may be committed. The configuration is JSON:
 
 `path` is a glob (`**` recurses), relative to `root` when `root` is given
 and to the configuration file's directory otherwise. A source whose glob
-matches no file stops the run with exit 3 unless it is marked `optional`.
+matches no file, or whose files yield nothing, stops the run with exit 3
+unless it is marked `optional`.
 
 Harvesters, by `kind`:
 
 - `json-catalog`: every string value of a JSON message catalog. A value
-  with ICU placeholders is split at the placeholders.
+  with ICU placeholders is a term as written and is also split at the
+  placeholders.
 - `json-findings`: the string values of the named `fields` (default
   `element`, `text`, `name`, `quote`) anywhere in a JSON file, read as
-  element names: each name, its selector, the selector's last step and its
+  element names: each name, its selector, the selector's steps and its
   quoted text become terms. `keys_of` adds the keys of the named objects.
 - `ts-strings`: string literals, template-literal text and JSX text of a
   TypeScript file. Import specifiers are left out. A literal shaped like an
@@ -68,13 +70,25 @@ Harvesters, by `kind`:
   as written, without the filters below.
 
 Terms and lines are compared after the same normalization: Unicode NFKC,
-typographic quotes and dashes to ASCII, escaped quotes unescaped, case
-folded, whitespace collapsed. Consecutive added lines are joined, so a term
-wrapped across two lines of prose is still found. A harvested term is
+typographic quotes and dashes to ASCII, escaped quotes unescaped, backticks
+and the emphasis marks at a word's edge removed, `<br>` read as a space,
+case folded, whitespace collapsed. A scanned line also loses its leading
+comment, quotation or list marker (`#`, `//`, `>`, `*`) and has its string
+escapes read. Consecutive added lines are joined, so a term wrapped across
+two lines of prose or of a comment is still found. A harvested term is
 dropped when it is shorter than `min_length` (default 8), when it is a
 phrase with fewer than two words outside the list of common English and
 interface words, or when it is one plain word and not an identifier such as
-`orchard-panel` or `OrchardPanel.tsx`. A term matches only at word boundaries.
+`orchard-panel` or `OrchardPanel.tsx`. A term matches only at word boundaries. One plain word that
+must be caught, such as a codename, belongs in a `lines` source.
+
+Limits. A term matches as a whole, so a long private string quoted with one
+word changed is found only through its sub-terms: a sentence of it, a piece
+between placeholders, a selector step or a quoted text. Only file content
+is scanned. Commit messages, the pull request's title and body, issue text
+and review comments are not, so their author keeps them free of private
+strings; a pull request records this check's exit code and summary line,
+never a finding line, because a finding line carries the term.
 
 The allowlist (`private-terms-allow.json` beside this file, or
 `--allowlist FILE`) removes terms the epics agreed are public: rule IDs,
@@ -88,9 +102,11 @@ nothing else from the private source.
 
 Usage:  python check_private_terms.py [--range A..B | --pr N | --tree |
             --diff-file FILE] [--config FILE] [--terms FILE]
-            [--allowlist FILE] [--min-length N]
-Exit:   0 clean · 1 a term was found · 2 usage error · 3 no source is
-        configured, or a source yielded nothing, so nothing was checked
+            [--allowlist FILE] [--min-length N] [--allow-empty]
+Exit:   0 clean · 1 a term was found · 2 usage error · 3 nothing was
+        checked: no source is configured, a source yielded nothing, or the
+        target has no added line (pass --allow-empty for a change that
+        only deletes)
 """
 
 from __future__ import annotations
@@ -136,6 +152,8 @@ updated use used user value view was we were what when where which while who
 will with without yes you your
 cannot could couldn did didn doesn don failed fetch isn nothing should
 always anyway never something they try wasn would yet
+button buttons card cards chip chips dialog dialogs field fields icon icons
+lists menus switch switches tab tabs
 """.split())
 
 IDENTIFIER_SHAPE = re.compile(r"[A-Za-z0-9][-_./#:>][A-Za-z0-9]|[a-z][A-Z]|[A-Za-z]\d|\d[A-Za-z]")
@@ -154,17 +172,31 @@ class UsageError(Exception):
 
 
 class NoSource(Exception):
-    """Nothing was configured, or a source yielded nothing: exit 3."""
+    """Nothing was checked: no source, an empty source, or no line: exit 3."""
 
 
 # --- normalization and filtering -------------------------------------------
 
 
+LINE_BREAK_TAG = re.compile(r"<br\s*/?>", re.I)
+# Emphasis marks at the edge of a word: `**Close**`, `_Close_`, `*Close*`.
+EMPHASIS = re.compile(r"(?<![A-Za-z0-9])[*_]+(?=[^\s*_])|(?<=[^\s*_])[*_]+(?![A-Za-z0-9])")
+# What opens a comment, a quotation or a list item, before the text itself.
+LEADING_MARKER = re.compile(r"^\s*(?:(?:#+|//+|>+|\*+|/\*+)(?:\s+|$))+")
+
+
 def normalize(text: str) -> str:
     """The form in which terms and scanned lines are compared."""
     text = unicodedata.normalize("NFKC", text).translate(TRANSLATION)
-    text = text.replace('\\"', '"').replace("\\'", "'")
+    text = text.replace('\\"', '"').replace("\\'", "'").replace("`", "")
+    text = EMPHASIS.sub("", LINE_BREAK_TAG.sub(" ", text))
     return " ".join(text.casefold().split())
+
+
+def normalize_line(text: str) -> str:
+    """A scanned line: its comment, quotation or list marker dropped and its
+    escapes read, so that wrapped prose joins into the sentence it holds."""
+    return normalize(unescape(LEADING_MARKER.sub("", text)))
 
 
 def keep(raw: str, min_length: int) -> bool:
@@ -187,9 +219,11 @@ class Terms:
     def __init__(self, min_length: int = DEFAULT_MIN_LENGTH):
         self.min_length = min_length
         self.kinds: dict[str, str] = {}
-        self.dropped = 0
+        self.candidates = 0  # every value a harvester offered
+        self.dropped = 0  # those the filters refused
 
     def add(self, raw: str, kind: str, filtered: bool = True) -> None:
+        self.candidates += 1
         if filtered and not keep(raw, self.min_length):
             self.dropped += 1
             return
@@ -241,7 +275,10 @@ def strings_of(node):
 
 def harvest_json_catalog(body: str, terms: Terms, source: dict) -> None:
     for value in strings_of(json.loads(body)):
-        for piece in icu_text(value):
+        pieces = icu_text(value)
+        if pieces != [value]:
+            terms.add(value, "catalog string")  # the raw message, as a source file quotes it
+        for piece in pieces:
             terms.add_phrases(piece, "catalog string")
 
 
@@ -263,7 +300,8 @@ def harvest_element(name: str, terms: Terms) -> None:
             terms.add(selector, "element name")
         steps = [step.strip() for step in selector.split(">>")]
         if len(steps) > 1:
-            terms.add(steps[-1], "element name")
+            for step in steps:  # the filter keeps the steps shaped like identifiers
+                terms.add(step, "element name")
         for quote in QUOTED.findall(part):
             terms.add_phrases(quote, "quoted text")
 
@@ -429,6 +467,7 @@ def harvest(sources: list[dict], base: str, terms: Terms) -> None:
             if source.get("optional"):
                 continue
             raise NoSource(f"source {number} ({kind}) matches no file: {path}")
+        before = terms.candidates
         for name in files:
             if kind == "file-names":
                 terms.add(os.path.basename(name), "file name")
@@ -438,6 +477,8 @@ def harvest(sources: list[dict], base: str, terms: Terms) -> None:
                     HARVESTERS[kind](handle.read(), terms, source)
             except (OSError, json.JSONDecodeError) as error:
                 raise UsageError(f"source {number} ({kind}): cannot read {name}: {error}") from error
+        if terms.candidates == before and not source.get("optional"):
+            raise NoSource(f"source {number} ({kind}) matches {len(files)} file(s) and yields nothing: {path}")
 
 
 # --- configuration and allowlist -------------------------------------------
@@ -487,6 +528,8 @@ def load_terms(config: str | None, term_list: str | None, min_length: int | None
             base = os.path.join(base, os.path.expandvars(os.path.expanduser(data["root"])))
         harvest(data["sources"], base, terms)
     if term_list is not None:
+        if inside_repository(term_list):
+            raise UsageError(f"the term list lies inside this repository, where it could be committed: {term_list}")
         harvest([{"kind": "lines", "path": glob.escape(os.path.abspath(term_list))}], HERE, terms)
     if not terms:
         raise NoSource("the configured sources yielded no term")
@@ -561,23 +604,39 @@ class Matcher:
         return longest
 
 
+HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
 def added_lines(diff: str):
-    """Yield (path, line number, text) for every added line of a unified diff."""
-    path, number = None, 0
+    """Yield (path, line number, text) for every added line of a unified diff.
+
+    A hunk header states how many lines the hunk holds, and that many lines
+    are read as its body. A file header is looked for only between hunks, so
+    an added line whose text starts with `++ ` is not read as one.
+    """
+    path, number, old_left, new_left = None, 0, 0, 0
     for line in diff.splitlines():
-        if line.startswith("+++ "):
+        if old_left > 0 or new_left > 0:
+            if line.startswith("+"):
+                if path is not None:
+                    yield path, number, line[1:]
+                number += 1
+                new_left -= 1
+            elif line.startswith("-"):
+                old_left -= 1
+            elif not line.startswith("\\"):  # "\ No newline at end of file"
+                number += 1
+                old_left -= 1
+                new_left -= 1
+            continue
+        hunk = HUNK.match(line)
+        if hunk:
+            old_left = int(hunk.group(1)) if hunk.group(1) is not None else 1
+            number = int(hunk.group(2))
+            new_left = int(hunk.group(3)) if hunk.group(3) is not None else 1
+        elif line.startswith("+++ "):
             name = line[4:].split("\t")[0].strip().strip('"')
             path = None if name == "/dev/null" else re.sub(r"^b/", "", name)
-        elif line.startswith("--- ") or line.startswith("diff --git"):
-            continue
-        elif line.startswith("@@"):
-            match = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", line)
-            number = int(match.group(1)) if match else 0
-        elif line.startswith("+") and path is not None:
-            yield path, number, line[1:]
-            number += 1
-        elif line.startswith(" "):
-            number += 1
 
 
 def tree_lines(root: str):
@@ -599,7 +658,8 @@ def scan(lines, matcher: Matcher) -> list[tuple[str, int, str, str]]:
     """Report (path, line, kind, term) for each term in the given lines.
 
     Consecutive non-blank lines of one file are joined before matching, so a
-    term wrapped across lines is found; it is reported at its first line.
+    term wrapped across lines is found; it is reported at its first line. A
+    line that holds only a comment or quotation marker counts as blank.
     """
     hits: list[tuple[str, int, str, str]] = []
     block: list[tuple[int, str]] = []
@@ -619,7 +679,7 @@ def scan(lines, matcher: Matcher) -> list[tuple[str, int, str, str]]:
         block.clear()
 
     for path, number, text in lines:
-        text = normalize(text)
+        text = normalize_line(text)
         if path != block_path or not text or (block and number != block[-1][0] + 1):
             flush()
             block_path = path
@@ -629,9 +689,9 @@ def scan(lines, matcher: Matcher) -> list[tuple[str, int, str, str]]:
     return hits
 
 
-def run(command: list[str]) -> str:
+def run(command: list[str], cwd: str | None = None) -> str:
     try:
-        done = subprocess.run(command, capture_output=True, check=False)
+        done = subprocess.run(command, capture_output=True, check=False, cwd=cwd)
     except OSError as error:
         raise UsageError(f"cannot run {command[0]}: {error}") from error
     if done.returncode != 0:
@@ -655,6 +715,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--terms", help=f"a term list; else $SCRUB_TERMS_FILE, else {DEFAULT_TERMS}")
     parser.add_argument("--allowlist", default=DEFAULT_ALLOWLIST, help="the public allowlist; default: beside this file")
     parser.add_argument("--no-allowlist", action="store_true", help="report allowlisted terms as well")
+    parser.add_argument("--allow-empty", action="store_true", help="accept a target with no added line, such as a diff that only deletes")
     parser.add_argument("--min-length", type=int, help=f"shortest harvested term kept; default {DEFAULT_MIN_LENGTH}")
     try:
         args = parser.parse_args(argv)
@@ -665,7 +726,7 @@ def main(argv: list[str]) -> int:
         config = locate(args.config, "PRIVATE_TERMS_CONFIG", DEFAULT_CONFIG, "configuration")
         term_list = locate(args.terms, "SCRUB_TERMS_FILE", DEFAULT_TERMS, "term list")
         terms = load_terms(config, term_list, args.min_length)
-        harvested = len(terms)
+        harvested, dropped = len(terms), terms.dropped
         allowlist = None if args.no_allowlist else args.allowlist
         if allowlist and not os.path.isfile(allowlist):
             if allowlist != DEFAULT_ALLOWLIST:
@@ -688,13 +749,18 @@ def main(argv: list[str]) -> int:
                     raise UsageError(f"cannot read the diff {args.diff_file}: {error}") from error
             lines, what = added_lines(diff), f"the diff {args.diff_file}"
         elif args.pr is not None:
-            diff = run(["gh", "pr", "diff", str(args.pr)])
+            diff = run(["gh", "pr", "diff", str(args.pr)], cwd=args.root)
             lines, what = added_lines(diff), f"pull request {args.pr}"
         else:
             spec = args.range or "origin/main...HEAD"
             diff = run(["git", "-c", "core.quotepath=off", "-C", args.root, "diff", "--no-color", "--no-ext-diff", spec])
             lines, what = added_lines(diff), spec
         lines = list(lines)
+        if not lines and not args.allow_empty:
+            raise NoSource(
+                f"no added line in {what}. Commit the work or name the range that holds it; "
+                "pass --allow-empty when the change only deletes"
+            )
         hits = scan(lines, Matcher(terms))
     except UsageError as error:
         print(f"private-terms: {error}", file=sys.stderr)
@@ -703,7 +769,10 @@ def main(argv: list[str]) -> int:
         print(f"private-terms: NOT CHECKED: {error}", file=sys.stderr)
         return EXIT_NO_SOURCE
 
-    summary = f"{len(lines)} line(s) of {what} against {len(terms)} term(s) ({harvested} harvested, {allowed} allowlisted)"
+    summary = (
+        f"{len(lines)} line(s) of {what} against {len(terms)} active term(s) "
+        f"({harvested} harvested, {dropped} more dropped by the filters, {allowed} allowlisted)"
+    )
     if not hits:
         print(f"CLEAN: {summary}")
         return EXIT_CLEAN

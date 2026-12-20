@@ -41,10 +41,11 @@ DESIGN_SKILLS = ("product-manager", "ux-designer")
 # Files that legitimately name the eval targets: design source and test definitions.
 # Everything else is loaded by an agent mid-task and must stay generic.
 EXEMPT_DIR_PARTS = ("/meta/", "/evals/", "-workspace/")
-# A script's own test is a test definition too: the design skills' tests run
-# their checkers on the fixture, so they name its regions on purpose. An
-# evaluation that hands an agent the skill directory must withhold them.
-EXEMPT_FILE_PREFIX = "test_"
+# A design skill's script tests are test definitions too: they run the
+# checkers on the fixture, so they name its regions on purpose. An evaluation
+# that hands an agent the skill directory must withhold them. No other test
+# file is exempt.
+EXEMPT_TEST = re.compile(r"(product-manager|ux-designer)/scripts/test_[^/]+\.py")
 
 # Seed terms that no amount of derivation would produce, plus obvious repo names.
 SEED_TERMS = {
@@ -139,10 +140,10 @@ def scan(terms: set[str], design_terms: set[str] = frozenset()) -> list[tuple[st
             if any(part in f"/{rel_root}/" for part in EXEMPT_DIR_PARTS):
                 continue
             for fn in sorted(files):
-                if not fn.endswith((".md", ".py")) or fn.startswith(EXEMPT_FILE_PREFIX):
-                    continue
                 path = os.path.join(root, fn)
                 relative = os.path.relpath(path, HERE).replace(os.sep, "/")
+                if not fn.endswith((".md", ".py")) or EXEMPT_TEST.fullmatch(relative):
+                    continue
                 with open(path, encoding="utf-8", errors="replace") as handle:
                     lines = handle.readlines()
                 for i, line in enumerate(lines, 1):

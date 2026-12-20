@@ -23,3 +23,14 @@ where it and the doc disagree, the doc wins:
   `Part of #N`. Trivial fixes exempt. The PR template carries the shape.
 - Issues are thin pointers: research, decisions, plans and vocabulary live
   in the repo; link them, do not restate them.
+
+# Private sources
+
+This repository is public, and some skills are built from private sibling
+repositories. A PR built from a private source runs
+`python skills/check_private_terms.py` on its diff before review and records
+the result in its Testing section; exit 3 means that no source was configured
+and nothing was checked. Reviewers, human or agent, are given the same
+constraint: a review quotes no string from the private source and names a
+finding by file and line. The script's docstring describes the configuration,
+which stays outside the repository.

@@ -10,9 +10,15 @@ pattern list caught seven more. That is exactly the kind of check that should
 not depend on remembering the right pattern list.
 
 Terms are derived automatically from the fixtures and ground-truth files, so
-adding a new eval target extends the check for free.
+adding a new eval target extends the check for free. The review skills'
+terms come from the code fixtures of deep-code-review-workspace. The design
+skills (product-manager, ux-designer) carry their fixtures under
+evals/fixtures, and their terms are those fixtures' catalog strings and
+screen-map cells, read with the harvesters of check_private_terms.py. That
+script covers the other direction: content of a private sibling repository
+in a public change.
 
-Usage:  python3 check_contamination.py [--verbose]
+Usage:  python check_contamination.py [--verbose]
 Exit:   0 clean · 1 contamination found
 """
 
@@ -24,10 +30,21 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import check_private_terms  # noqa: E402
+
+SKILLS = ("deep-code-review", "business-logic-review", "repo-index", "product-manager", "ux-designer")
+# Skills whose eval fixtures are documents and catalogs under evals/fixtures.
+DESIGN_SKILLS = ("product-manager", "ux-designer")
 
 # Files that legitimately name the eval targets: design source and test definitions.
 # Everything else is loaded by an agent mid-task and must stay generic.
 EXEMPT_DIR_PARTS = ("/meta/", "/evals/", "-workspace/")
+# A script's own test is a test definition too: the design skills' tests run
+# their checkers on the fixture, so they name its regions on purpose. An
+# evaluation that hands an agent the skill directory must withhold them.
+EXEMPT_FILE_PREFIX = "test_"
 
 # Seed terms that no amount of derivation would produce, plus obvious repo names.
 SEED_TERMS = {
@@ -37,6 +54,28 @@ SEED_TERMS = {
 
 IDENT_RE = re.compile(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+){1,}\b")
 SHA_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
+
+
+def derive_design_terms() -> set[str]:
+    """Catalog strings and screen-map cells of the design skills' fixtures.
+
+    The terms come back normalized (case folded), so scan() compares them with
+    normalized lines.
+    """
+    terms = check_private_terms.Terms()
+    for skill in DESIGN_SKILLS:
+        fixtures = os.path.join(HERE, skill, "evals", "fixtures")
+        if not os.path.isdir(fixtures):
+            continue
+        check_private_terms.harvest(
+            [
+                {"kind": "json-catalog", "path": "**/lang/*.json", "optional": True},
+                {"kind": "markdown-table", "path": "**/screen-maps/*.md", "optional": True},
+            ],
+            fixtures,
+            terms,
+        )
+    return set(terms.kinds)
 
 
 def derive_terms(verbose: bool = False) -> set[str]:
@@ -81,26 +120,39 @@ def derive_terms(verbose: bool = False) -> set[str]:
     return terms
 
 
-def scan(terms: set[str]) -> list[tuple[str, int, str, str]]:
+def scan(terms: set[str], design_terms: set[str] = frozenset()) -> list[tuple[str, int, str, str]]:
     hits = []
     pattern = re.compile("|".join(sorted((re.escape(t) for t in terms), key=len, reverse=True)))
-    for skill in ("deep-code-review", "business-logic-review", "repo-index"):
+    matcher = None
+    if design_terms:
+        harvested = check_private_terms.Terms()
+        harvested.kinds = {term: "fixture" for term in design_terms}
+        matcher = check_private_terms.Matcher(harvested)
+    for skill in SKILLS:
         base = os.path.join(HERE, skill)
         if not os.path.isdir(base):
             continue
         for root, dirs, files in os.walk(base):
-            dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git")]
-            rel_root = root.replace(HERE, "")
-            if any(part in rel_root + "/" for part in EXEMPT_DIR_PARTS):
+            dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", ".git"))
+            # Compare with forward slashes, or no directory is exempt on Windows.
+            rel_root = os.path.relpath(root, HERE).replace(os.sep, "/")
+            if any(part in f"/{rel_root}/" for part in EXEMPT_DIR_PARTS):
                 continue
-            for fn in files:
-                if not fn.endswith((".md", ".py")):
+            for fn in sorted(files):
+                if not fn.endswith((".md", ".py")) or fn.startswith(EXEMPT_FILE_PREFIX):
                     continue
                 path = os.path.join(root, fn)
-                for i, line in enumerate(open(path, encoding="utf-8", errors="replace"), 1):
+                relative = os.path.relpath(path, HERE).replace(os.sep, "/")
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    lines = handle.readlines()
+                for i, line in enumerate(lines, 1):
                     m = pattern.search(line)
                     if m:
-                        hits.append((os.path.relpath(path, HERE), i, m.group(0), line.strip()[:110]))
+                        hits.append((relative, i, m.group(0), line.strip()[:110]))
+                    elif matcher and skill in DESIGN_SKILLS:
+                        found = matcher.find(check_private_terms.normalize(line))
+                        if found:
+                            hits.append((relative, i, found[0][1], line.strip()[:110]))
     return hits
 
 
@@ -108,8 +160,14 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):  # a cp1252 console cannot print every hit
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
-    hits = scan(derive_terms(args.verbose))
+    design_terms = derive_design_terms()
+    if args.verbose:
+        print(f"derived {len(design_terms)} design-fixture terms", file=sys.stderr)
+    hits = scan(derive_terms(args.verbose), design_terms)
     if not hits:
         print("CLEAN — no eval-fixture identifiers in skill instruction files")
         return 0

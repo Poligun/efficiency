@@ -290,8 +290,9 @@ wires.
 
 ## Review mode
 
-Review mode reads a surface that already shipped and reports what breaks the guidelines.
-It edits no code and no document.
+Review mode reads a surface that already shipped and reports what breaks the guidelines,
+and what blocks or degrades a user's task although no rule names it. It edits no code and
+no document.
 
 ### 1. Read the surface
 
@@ -367,7 +368,47 @@ group in the row's cells, and its Caught by cell names the check. Every other kn
 finding appears in the known-findings summary alone. For each pattern of the summary,
 open at least one golden that shows it before placing it in either table.
 
-### 3. Report
+### 3. Walk each state as its user
+
+The reading by rule finds what a rule names. This pass finds what blocks or degrades a
+task although no rule names it. Run it after step 2, over the goldens the review has
+already opened.
+
+For each state, name the task the state exists for, from the state table and the design
+note: what its user came to do, and the primary action that does it. Then read the
+state's golden at each form factor as that user, and ask these questions:
+
+- Can the user see and reach the task's primary action without scrolling, at each form
+  factor? An action below the fold at the smallest form factor, or behind content that no
+  step of the task needs, degrades the task.
+- Does every failure, empty and waiting state tell its user what happened and offer a
+  way forward? A state that leaves the user with no next action blocks the task. The
+  wording of its message is UX-13's matter and goes in step 2 only.
+- Is anything the task needs out of reach, such as a control the state shows and gives
+  no way to operate, or a step of the task that no control starts? Clipped text or a
+  clipped control is UX-1's matter, and content drawn under another layer is UX-2's; both
+  go in step 2 only.
+- Does the state show the result of the user's last action, so that the user can tell
+  whether it worked?
+
+The questions are examples of the kind to ask, and the task decides which matter. An
+observation enters the report only when it meets all three conditions:
+
+- It blocks or degrades the state's task. A preference about taste, wording or polish
+  does not qualify.
+- A golden the review opened shows it, and the row names that golden.
+- No rule ID of the guideline files or of the app's own layer covers it. A defect that a
+  rule covers belongs to step 2, under that rule's ID. A defect that a principle of the
+  app's layer covers, where the principle carries no ID, still reads `none`, and its
+  Finding cell cites the path of the document that states the principle.
+
+An observation that shows in several states takes one row, with every state in the row's
+cells. When more than five observations qualify, report the five that cost the user
+most, those that block a task before those that degrade one, and give the number left
+out in the coverage line. When the surface has no goldens, skip this step and say so in
+the coverage line.
+
+### 4. Report
 
 Report in chat, in the house voice. The verdict paragraph opens the report: whether the
 surface holds the guidelines and where the findings concentrate. The list of unavailable
@@ -378,7 +419,11 @@ Then give one row per finding:
 |---|---|---|---|---|---|---|---|---|
 
 Keep the columns and their names as shown, because tools and reviewers read the table.
-Each row holds one rule ID; a defect that breaks two rules takes two rows.
+Each row holds one rule ID; a defect that breaks two rules takes two rows. The row of an
+observation from step 3 is the exception: its Rule cell reads `none` and nothing else,
+its Finding cell names the task and what blocks or degrades it, its State cell names the
+state with the golden's path, and its Caught by cell reads `review`. Never cite an
+invented rule ID or the nearest rule for such a row.
 
 - Region names the screen-map region IDs of the element, in backticks, such as
   `order-row`. Name the narrowest region that holds the element; a finding on the
@@ -398,7 +443,8 @@ Each row holds one rule ID; a defect that breaks two rules takes two rows.
   `review; check overlap not built`. A defect that review caught and a program could
   measure is a candidate for a new check; say so.
 - Proposed issue is a bug for a defect in what exists, or an idea for a restructure or
-  for something missing.
+  for something missing. A row whose Rule cell reads `none` proposes an idea for a
+  candidate rule, in the repository the tracker seam files in.
 
 A finding seen only in the source names in State the states whose goldens render its
 region, followed by `(source)`, and gives the source path in Element. When the finding
@@ -430,18 +476,26 @@ each its own row of the summary.
 
 Then give the coverage line, naming what was read and what was skipped. The line counts
 the goldens opened against the surface's total, names each golden left out, or the plan's
-rule that leaves it out, and never counts a golden that was not opened. The proposed
+rule that leaves it out, and never counts a golden that was not opened. It also gives
+the number of observations step 3 reported and the number it left out. The proposed
 issues follow the coverage line, and the report ends with the question to the owner, as
 the next step describes.
 
-### 4. Propose the issues
+### 5. Propose the issues
 
 Draft one issue per finding, or one per restructure that resolves several, through the
 tracker seam's create-issue operation: `type/bug` for a defect, `type/idea` for a
 restructure or a missing feature, with the labels the seam requires. Each body is a thin
 pointer: the rule ID, the state, the form factor, the element, the golden's path and the
-screen map's line, never a restatement of the guideline. For a screen that needs
-backend work, propose one thin issue that points at the screen and names what it needs.
+screen map's line, never a restatement of the guideline. For an observation that no rule
+names, draft a `type/idea` issue for a candidate rule: the body names the task, the
+state, the form factor, the element and the golden's path, and states that no rule ID
+covers the case. The tracker seam files in the reviewed app's repository, so propose the
+issue there, and say in its body that a rule made from the case belongs in the guideline
+files of this skill's repository. The guideline files grow from recorded cases, so the
+issue is the record from which their maintainer decides whether the case becomes a rule;
+the review adds no rule itself. For a screen that needs backend work, propose one thin issue that points at
+the screen and names what it needs.
 Show the owner each title and its labels after the coverage line, and file only the
 issues the owner confirms. The report's last line is the question to the owner about
 which of the proposed issues to file, so the owner's answer is the next message; nothing

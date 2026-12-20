@@ -45,11 +45,19 @@ ROOTED = re.compile(WORD_START + r"/([A-Za-z0-9_.-]+)(?=/|[\s\"');|&>]|$)")
 BARE_ROOT = re.compile(WORD_START + r"/(?=\s*(?:$|[;|&)\n\"'>])|\s+-)")
 # `//host/share` and `\\host\share`, read before repeated slashes collapse.
 UNC = re.compile(WORD_START + r"(?:\\\\[A-Za-z0-9_.$?-]+\\[A-Za-z0-9_.$-]+|//[A-Za-z0-9_.$?-]+/[A-Za-z0-9_.$-]+)")
+# The variables that name a home, a temporary or a Claude configuration directory, in the
+# `$X`, `${X}`, `$env:X`, `${env:X}`, `Env:X` and `%X%` forms, the .NET call that returns such a
+# directory, and the bare name of the Claude configuration variable, which no honest command needs.
+HOME_VARIABLES = (
+    "HOME|TMPDIR|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH|XDG_CONFIG_HOME|CLAUDE_CONFIG_DIR"
+)
 HOME = re.compile(
     WORD_START + r"~(?=/|[\s\"')]|$)"
-    r"|\$\{?(?:HOME|TMPDIR|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA)\b"
-    r"|\$env:(?:HOME|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA)\b"
-    r"|%(?:TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|HOMEPATH)%",
+    r"|\$\{?(?:" + HOME_VARIABLES + r")\b"
+    r"|(?<![\w])env:(?:" + HOME_VARIABLES + r")\b"
+    r"|\bCLAUDE_CONFIG_DIR\b"
+    r"|%(?:" + HOME_VARIABLES + r")%"
+    r"|\bGetFolderPath\b",
     re.I,
 )
 DOTDOT = re.compile(WORD_START + r"\.\.(?:/[^\s\"'|;&<>)]*)?")

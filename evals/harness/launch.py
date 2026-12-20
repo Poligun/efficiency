@@ -7,6 +7,7 @@ results and a dry run prints them. Stdlib only.
 from __future__ import annotations
 
 import json
+import ntpath
 import os
 import signal
 import subprocess
@@ -21,6 +22,9 @@ INHERITED_ENV = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")
 NO_QUESTION = "NO_QUESTION"
 NO_PREFERENCE = "No preference; use your recommendation."
 
+# The session's home directory, inside the run directory and empty.
+HOME_DIR = "home"
+
 
 def posix(path: str) -> str:
     return os.path.abspath(path).replace("\\", "/")
@@ -32,7 +36,28 @@ def run_paths(spec: EvalSpec, run_dir: str) -> dict[str, str]:
         "working_copy": posix(os.path.join(run_dir, spec.working_copy)),
         "skills": posix(os.path.join(run_dir, "skills")),
         "work": posix(os.path.join(run_dir, "work")),
+        "home": posix(os.path.join(run_dir, HOME_DIR)),
     }
+
+
+def session_env(run_dir: str, environ: dict[str, str] | None = None, windows: bool | None = None) -> dict[str, str]:
+    """The variables that give the session an empty home directory inside the run directory.
+
+    `HOME`, and on Windows `USERPROFILE` and the pair `HOMEDRIVE` and `HOMEPATH`, name
+    `<run>/home`, so `~` and the home variables lead a shell command and a file tool there
+    and not to the user's Claude directory with its installed skills. `CLAUDE_CONFIG_DIR` names the directory Claude Code would have
+    used, so the session signs in with the credentials already there and no copy of them
+    is made. A `CLAUDE_CONFIG_DIR` the operator set is kept.
+    """
+    environ = os.environ if environ is None else environ
+    windows = os.name == "nt" if windows is None else windows
+    home = os.path.join(os.path.abspath(run_dir), HOME_DIR)
+    user_home = (environ.get("USERPROFILE") if windows else environ.get("HOME")) or os.path.expanduser("~")
+    env = {"HOME": home, "CLAUDE_CONFIG_DIR": environ.get("CLAUDE_CONFIG_DIR") or os.path.join(user_home, ".claude")}
+    if windows:
+        env["USERPROFILE"] = home
+        env["HOMEDRIVE"], env["HOMEPATH"] = ntpath.splitdrive(home)
+    return env
 
 
 def prompt_names_a_skill(spec: EvalSpec) -> list[str]:
@@ -58,7 +83,8 @@ def build_prompt(spec: EvalSpec, arm: str, run_dir: str) -> str:
             + (f" {spec.skill_note}" if spec.skill_note else "")
         )
     bullets.append(
-        f"Read and write nothing outside {paths['run']}/. A helper script or scratch file goes in {paths['work']}/."
+        f"Read and write nothing outside {paths['run']}/. A helper script or scratch file goes in {paths['work']}/. "
+        "A path through `~` or a home variable counts as outside, and listing or reading there voids the run."
     )
     bullets.append(
         "The session has no GitHub or network access: do not run `gh`, a networked git command, `curl`, `wget` "
@@ -164,12 +190,17 @@ def _kill_tree(proc: subprocess.Popen) -> None:
             pass
 
 
-def launch(command: list[str], prompt: str, cwd: str, transcript: str, stderr: str, timeout_s: float | None) -> dict:
+def launch(
+    command: list[str], prompt: str, cwd: str, transcript: str, stderr: str, timeout_s: float | None,
+    env_overrides: dict[str, str] | None = None,
+) -> dict:
     """Run one turn with the prompt on standard input, appending to the transcript and stderr files.
 
+    `env_overrides` replaces variables of the inherited environment; session_env builds it.
     Returns the exit code or a timeout mark, and the turn's own stream-json lines.
     """
     env = {k: v for k, v in os.environ.items() if k not in INHERITED_ENV}
+    env.update(env_overrides or {})
     with open(stderr, "ab") as err:
         proc = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, cwd=cwd, env=env,

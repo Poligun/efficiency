@@ -28,8 +28,9 @@ More prose about the defect.
 
 # Stands in for `claude -p`: reads the prompt on standard input and prints a stream-json
 # transcript. FAKE_CLAUDE_MODE selects a clean run, a denied command, a changed working
-# copy, a transcript without a result event, a report without findings, or an agent that
-# asks the owner one question. Started with `--tools ""` it plays the scripted owner.
+# copy, a transcript without a result event, a report without findings, a report of the
+# session's home directory, or an agent that asks the owner one question. Started with
+# `--tools ""` it plays the scripted owner.
 FAKE_CLAUDE = r'''
 import json, os, sys
 prompt = sys.stdin.read()
@@ -67,6 +68,9 @@ if mode == "edit":
 for i, (name, tool_input) in enumerate(calls):
     emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"t{i}", "name": name, "input": tool_input}]}})
     emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": "ok"}]}})
+if mode == "home":
+    result("FINDING " + os.path.expanduser("~").replace("\\", "/") + "|" + os.environ.get("CLAUDE_CONFIG_DIR", "").replace("\\", "/") + "\n")
+    sys.exit(0)
 if mode != "noresult":
     result("no table here\n" if mode == "unparsed" else "FINDING one\nFINDING two\n" if "SKILL.md" in prompt else "FINDING one\n")
 '''

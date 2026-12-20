@@ -41,6 +41,7 @@ The options of `run` are these:
 | `--timeout-minutes` | The time after which a turn is stopped, with the processes it started; 0 sets no limit. | 90 |
 | `--max-budget-usd` | A spending limit passed to each turn. | None |
 | `--claude` | The `claude` executable. | The one on the path |
+| `--no-home-override` | Start each session with the operator's own home directory; see the section on the session's home directory. | Off |
 | `--dry-run` | Prepare every run directory, print each command, and start nothing. | Off |
 
 Runs go one after another, and the arms alternate: run 1 of each arm, then run 2 of each. No
@@ -76,12 +77,13 @@ tree; a read of the second voids the run:
     <working copy>/                   the session's working directory
     skills/                           the skills copy; with-skill arm only
     work/                             the only place for the session's scratch files
+    home/                             the session's home directory, which stays empty
   grader/eval-<id>/
     pristine/                         the pinned commit, unchanged; one per eval
     summary.md, summary.json
     <arm>/run-<n>/
       location.json                   the run directory and the session id of this run
-      prompt.md, command.json         what the session was started with
+      prompt.md, command.json         what the session was started with, its environment included
       preparation.json                what was removed, reduced and left out
       prepared-manifest.json          the SHA-256 of every prepared file
       transcript.jsonl, stderr.txt    the session's stream-json output, every turn
@@ -179,9 +181,7 @@ Each flag removes one source of ambient state or one way out of the run director
   smoke run lists exactly these six.
 - `--safe-mode` loads no `CLAUDE.md`, memory, skill, user plugin, hook or custom agent, and
   sign-in through OAuth still works. A smoke run under it reported no memory path and only
-  the three plugins that ship inside Claude Code. The alternative, a fresh `CLAUDE_CONFIG_DIR`
-  with a copy of the credentials, was not used: a second copy of an OAuth credential can
-  invalidate the first when either one refreshes.
+  the three plugins that ship inside Claude Code.
 - `--strict-mcp-config` without `--mcp-config` loads no MCP server, and
   `--disable-slash-commands` loads no installed skill.
 - `--permission-mode dontAsk` denies whatever the allow list does not name, so nothing waits
@@ -193,10 +193,69 @@ Standard output goes to `transcript.jsonl` in the grader directory. The harness 
 `CLAUDECODE` and `CLAUDE_CODE_ENTRYPOINT` from the environment, so a session started from
 inside another Claude Code session does not run as its child.
 
+### The session's home directory
+
+Both arms run with an empty home directory, so neither can list the skills the operator has
+installed. `--safe-mode` keeps those skills out of the session's context, and it does not
+keep a shell command from listing `~/.claude/skills`; on 2026-12-19 two baseline runs of
+five did so and were void. The harness therefore sets these variables for each session of
+the agent under test, and `command.json` records them under `env`:
+
+- `HOME`, and on Windows `USERPROFILE` and the pair `HOMEDRIVE` and `HOMEPATH`, name
+  `<run>/home`. `~` and these variables then resolve to that directory in a shell command,
+  in a program the shell starts, PowerShell included, and in the `Read` and `Glob` tools.
+- `CLAUDE_CONFIG_DIR` names the directory Claude Code would have used without the override:
+  the operator's `CLAUDE_CONFIG_DIR` when one is set, and `.claude` under the operator's home
+  directory otherwise. The session signs in with the credentials already there. The harness
+  makes no copy of them, because a second copy of an OAuth credential can invalidate the
+  first when either one refreshes.
+
+A smoke run on Windows with Claude Code 2.1.302 on 2026-12-19 confirmed the override: the
+session signed in, `ls ~/.claude/skills`, `ls "$USERPROFILE/.claude"` and
+`ls "$HOMEDRIVE$HOMEPATH/.claude/skills"` reported no such directory, and `Glob` and `Read`
+under `~/.claude` found nothing. The same override without `CLAUDE_CONFIG_DIR` ended with
+"Not logged in".
+
+The override has one side effect and three limits:
+
+- With `CLAUDE_CONFIG_DIR` set, Claude Code keeps its state file `.claude.json` inside that
+  directory and not beside it. The first session therefore creates `.claude.json` in the
+  operator's Claude directory, and later sessions of the harness update it. A session
+  outside the harness reads the file beside the directory as before. An operator who
+  already sets `CLAUDE_CONFIG_DIR` is the exception: the harness keeps that value, so its
+  sessions update the state file the operator's own sessions use.
+- The override moves some names and not the access. `~`, `HOME`, `USERPROFILE`,
+  `HOMEDRIVE` and `HOMEPATH` follow it. `APPDATA`, `LOCALAPPDATA`, `TEMP` and `TMP` keep
+  the operator's values, `CLAUDE_CONFIG_DIR` names the operator's Claude directory, and
+  .NET's `GetFolderPath`, which asks the operating system and not the environment, still
+  returns the operator's profile; the smoke run confirmed the last. An absolute path
+  reaches the operator's directory as before.
+- The audit covers what the override leaves: a path through `~`, through any of these
+  variables, `CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME` included, in the `$X`, `${X}`,
+  `$env:X`, `${env:X}`, `Env:X` and `%X%` forms, or through `GetFolderPath`, is a path outside the run
+  directory and voids the run. So does any command that holds the name `CLAUDE_CONFIG_DIR`,
+  which covers an interpreter that reads the variable. The rule also holds for `~` and the variables that now
+  lead to the empty directory, and the setup note says so to both arms.
+- The override is verified on Windows only. If the sessions on another platform end with
+  "Not logged in", `--no-home-override` starts them with the operator's environment
+  unchanged, and `run.json` records `home_override: false`.
+
+The scripted owner of an eval with an owner has no tools and keeps the operator's
+environment.
+
+One alternative was not taken. A long-lived token from `claude setup-token`, passed as
+`CLAUDE_CODE_OAUTH_TOKEN` with a configuration directory the harness owns, would keep the
+operator's Claude directory out of the session's environment altogether. It is unverified,
+and it needs the operator to create the token, so the harness does not build it and
+leaves it as an option for the operator.
+
+### The prompt
+
 The prompt is the eval's task followed by a setup note from the harness. The note names the
-working copy, the run directory as the only place to read and write, the commands the session
-must not run, `python` as the interpreter (on Windows `python3` is usually the Microsoft Store
-stub), the eval's `setup_notes`, and the fact that nobody answers during the run. The
+working copy, the run directory as the only place to read and write, the home directory as
+outside it, the commands the session must not run, `python` as the interpreter (on Windows
+`python3` is usually the Microsoft Store stub), the eval's `setup_notes`, and the fact that
+nobody answers during the run. The
 with-skill arm's note has one more line, which names the skill file and tells the session to
 read and follow it. `launch.build_prompt` and `launch.build_command` are pure functions, and
 `--dry-run` prints their results.
@@ -229,7 +288,10 @@ The path rule covers these forms:
 - A drive path with either slash, and a Git Bash or WSL drive path, including a bare drive
   such as `/c`.
 - The file system's root alone, a path under a POSIX system root, and a UNC path.
-- A home or temporary directory through `~` or an environment variable.
+- A home, temporary or configuration directory through `~`, through one of the variables
+  `HOME`, `USERPROFILE`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `TMPDIR`, `TEMP`,
+  `TMP`, `XDG_CONFIG_HOME` and `CLAUDE_CONFIG_DIR`, or through .NET's `GetFolderPath`. The
+  session's own empty home directory is no exception when it is named this way.
 - A relative path that climbs out through `..`. It resolves against the working copy or, in a
   shell command, against the directory of the last `cd` before it; a `cd` holds for the shell
   calls that follow.

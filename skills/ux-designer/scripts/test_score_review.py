@@ -639,6 +639,53 @@ class InputTests(unittest.TestCase):
         result = run(report(row(rule="M3-2", scheme="dark")), key_text=key)
         self.assertFalse(outcome(result, "D1")["needs_judgment"][0]["scheme"])
 
+    def test_a_rule_cell_that_reads_none_cites_no_rule_and_matches_by_region(self):
+        # Row 1 reports an observation no rule names in D1's region; row 2 is a ruled finding elsewhere.
+        result = run(report(row(rule="none"), row(rule="UX-10", region="`payment-panel`", caught="review")))
+        self.assertEqual(result["no_rule"], [1])
+        d1 = outcome(result, "D1")
+        self.assertEqual((d1["outcome"], d1["credited"]), (sr.NEEDS_JUDGMENT, []))
+        self.assertEqual(d1["needs_judgment"][0]["why"], "cites no rule")
+        self.assertEqual(outcome(result, "D4")["credited"], [2])
+        accepted = run(report(row(rule="none")), accept=[(1, None)])
+        self.assertEqual(outcome(accepted, "D1")["outcome"], "review")
+        settled = run(report(row(rule="none")), settled=True)
+        self.assertEqual((outcome(settled, "D1")["outcome"], [u["finding"] for u in settled["unmatched"]]), ("missed", [1]))
+
+    def test_none_wins_over_a_rule_id_later_in_the_cell(self):
+        # `order-row` holds D2 (UX-12, two regions) and D3 (UX-3, one region). A cell that
+        # cites UX-12 goes to D2 by its rule; one that reads `none` goes by the regions alone.
+        ruled = run(report(row(rule="UX-12", region="`order-row`")))
+        self.assertEqual(outcome(ruled, "D2")["credited"], [1])
+        result = run(report(row(rule="`none` (nearest: UX-12)", region="`order-row`")))
+        self.assertEqual(result["no_rule"], [1])
+        self.assertEqual(outcome(result, "D2")["credited"], [])
+        self.assertEqual(outcome(result, "D2")["needs_judgment"], [])
+        self.assertEqual(outcome(result, "D3")["needs_judgment"][0]["why"], "cites no rule")
+        # A region outside the key leaves the observation among the unmatched findings.
+        outside = run(report(row(rule="none", region="`empty-message`")))
+        self.assertEqual(([u["finding"] for u in outside["unmatched"]], outside["no_rule"]), ([1], [1]))
+        self.assertEqual(run(report(row()))["no_rule"], [])
+
+    def test_each_way_a_cell_says_that_no_rule_applies(self):
+        for cell in ("none", "`none`", "None.", "n/a (UX-10)", "- (UX-10)", "\u2014 (UX-10)", "no rule (UX-13)", "UX-10, none", "**none**; see UX-9"):
+            with self.subTest(cell=cell):
+                self.assertEqual(sr.make_finding(1, {"rule": cell}).rules, set())
+        for cell, rules in (("UX-10", {"UX-10"}), ("UX-10 (none of the near misses)", {"UX-10"}), ("M3-6 - cards", {"M3-6"}), ("nonesuch UX-2", {"UX-2"})):
+            with self.subTest(cell=cell):
+                self.assertEqual(sr.make_finding(1, {"rule": cell}).rules, rules)
+
+    def test_a_json_rule_list_that_holds_none_cites_no_rule(self):
+        data = [
+            {"rule": ["UX-12", "none"], "region": ["order-row"], "state": "orders", "form_factor": "all", "element": "names", "caught_by": "review"},
+            {"rule": "UX-2", "region": ["toolbar"], "state": "orders", "form_factor": "all", "element": "chip", "caught_by": "review"},
+        ]
+        files = Files()
+        findings = sr.load_findings(files.write("f.json", json.dumps(data)))
+        result = sr.score(sr.load_key(files.write("key.md", KEY)), findings)
+        self.assertEqual(result["no_rule"], [1])
+        self.assertEqual(outcome(result, "D1")["credited"], [2])
+
     def test_scheme_from_golden_path(self):
         f = sr.make_finding(1, {"state": "`orders` (`laptop/orders-dark-en.png`)"})
         self.assertEqual(f.schemes, {"dark"})
@@ -660,11 +707,17 @@ class CommandTests(unittest.TestCase):
         self.assertIn("4 defect(s): 0 check, 1 review, 0 needing judgment, 3 missed.", out.stdout)
         self.assertIn("1 correct extra(s), 1 unmatched, 0 without a region.", out.stdout)
         self.assertIn("| #2 | M3-1 | `empty-message` |", out.stdout)
+        self.assertNotIn("cite no rule", out.stdout)
+        none = self.files.write("none.md", report(row(), row(rule="none", region="`empty-message`")))
+        self.assertIn("Findings that cite no rule: #2.", self.cli(self.key, none).stdout)
 
     def test_json_output(self):
         out = self.cli(self.key, self.report, "--format", "json")
         self.assertEqual(out.returncode, 0, out.stderr)
         data = json.loads(out.stdout)
+        self.assertEqual(data["no_rule"], [])
+        none = self.files.write("none.md", report(row(), row(rule="none", region="`empty-message`"), row(rule="", region="`toolbar`")))
+        self.assertEqual(json.loads(self.cli(self.key, none, "--format", "json").stdout)["no_rule"], [2, 3])
         self.assertEqual(data["summary"]["review"], 1)
         self.assertEqual([u["finding"] for u in data["unmatched"]], [2])
         self.assertEqual([u["finding"] for u in data["correct_extras"]], [3])

@@ -118,14 +118,16 @@ def parse_eval(document: dict, eval_id: str | int) -> EvalSpec:
     delete_text = []
     for i, d in enumerate(harness.get("delete_text", [])):
         at = f"{where}: harness.delete_text[{i}]"
-        if not isinstance(d, dict) or set(d) - {"file", "text", "count"}:
-            raise SpecError(f"{at}: expected an object with file, text and, optionally, count")
+        if not isinstance(d, dict) or set(d) - {"file", "text", "count", "through"}:
+            raise SpecError(f"{at}: expected an object with file, text and, optionally, count and through")
+        if "through" in d and (not isinstance(d["through"], str) or not d["through"]):
+            raise SpecError(f"{at}: `through` must be a non-empty string")
         if not isinstance(d.get("text"), str) or not d["text"]:
             raise SpecError(f"{at}: `text` must be a non-empty string")
         count = d.get("count", 1)
         if not isinstance(count, int) or count < 1:
             raise SpecError(f"{at}: `count` must be a positive integer")
-        delete_text.append({"file": _relative(str(d.get("file", "")), at), "text": d["text"], "count": count})
+        delete_text.append({"file": _relative(str(d.get("file", "")), at), "text": d["text"], "count": count, "through": d.get("through", "")})
 
     reductions = []
     for i, r in enumerate(harness.get("reduce_screen_maps", [])):

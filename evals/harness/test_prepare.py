@@ -35,6 +35,7 @@ class SpecTest(unittest.TestCase):
             "must be a relative path": document(working_copy="../x"),
             "leaves out the skill under test": document(skills=["beta"]),
             "`text` must be": document(delete_text=[{"file": "a", "text": ""}]),
+            "`through` must be": document(delete_text=[{"file": "a", "text": "x", "through": ""}]),
         }
         for message, doc in cases.items():
             with self.subTest(message), self.assertRaisesRegex(SpecError, message):
@@ -105,11 +106,54 @@ class PrepareTest(Fixture):
         self.assertEqual(sorted(os.listdir(run_dir)), ["fixture", "work"])
         self.assertEqual(report["skills_left_out"], [])
 
+    def test_delete_text_takes_a_glob_and_counts_over_its_files(self) -> None:
+        doc = document(delete_text=[{"file": "docs/*.md", "text": " (answer key D2)"}])
+        run_dir, report = self.prepared("baseline", parse_eval(doc, 7))
+        self.assertEqual(report["text_deleted_in"], [{"file": "docs/development.md", "characters": 16}])
+        with open(os.path.join(run_dir, "fixture", "docs", "development.md"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "The check reports the repeated text. It runs per state.\n")
+
+    def test_delete_text_counts_a_glob_over_several_files_and_guards_a_file_that_is_not_utf8(self) -> None:
+        root = os.path.join(self.tmp, "tree")
+        write(root, "app/a.tsx", "one (key D3). two (key D3).\n")
+        write(root, "app/b.tsx", "three (key D3).\n")
+        write(root, "app/c.tsx", "nothing here\n")
+        with open(os.path.join(root, "app", "d.tsx"), "wb") as fh:
+            fh.write(b"\xff\xfe binary without the anchor")
+        item = {"file": "app/*.tsx", "text": " (key D3)", "count": 3}
+        self.assertEqual(prepare._delete_text(root, item), [{"file": "app/a.tsx", "characters": 18}, {"file": "app/b.tsx", "characters": 9}])
+        self.assertEqual(self.read(root, "app", "a.tsx"), "one. two.\n")
+        self.assertEqual(self.read(root, "app", "b.tsx"), "three.\n")
+        with open(os.path.join(root, "app", "d.tsx"), "rb") as fh:
+            self.assertEqual(fh.read(), b"\xff\xfe binary without the anchor")
+        # `through` deletes from the anchor to the first occurrence of its text on the same line, and the count is of passages.
+        write(root, "app/c.tsx", "kept\n * (key: a passage). kept (key: b). end\n")
+        self.assertEqual(
+            prepare._delete_text(root, {"file": "**/c.tsx", "text": " (key", "through": ")", "count": 2}), [{"file": "app/c.tsx", "characters": 26}]
+        )
+        self.assertEqual(self.read(root, "app", "c.tsx"), "kept\n *. kept. end\n")
+        # A passage that would run past its line, or past the limit, stops the preparation and changes nothing.
+        for runaway in ("kept (key: no bracket on this line\nnext line) end\n", "kept (key: " + "x" * 200 + ") end\n"):
+            write(root, "app/c.tsx", runaway)
+            with self.assertRaisesRegex(prepare.PrepareError, "does not follow the anchor on its line within 200 characters"):
+                prepare._delete_text(root, {"file": "app/c.tsx", "text": " (key", "through": ")", "count": 1})
+            self.assertEqual(self.read(root, "app", "c.tsx"), runaway)
+        write(root, "app/c.tsx", "nothing here\n")
+        # A total that differs from the count stops the preparation, and so does an anchor in a file that cannot be rewritten.
+        write(root, "app/a.tsx", "one (key D3).\n")
+        with self.assertRaisesRegex(prepare.PrepareError, r"\(4 file\(s\)\) holds the anchor text 1 time\(s\), not 3"):
+            prepare._delete_text(root, item)
+        with open(os.path.join(root, "app", "d.tsx"), "wb") as fh:
+            fh.write(b"\xff\xfe binary (key D3)")
+        with self.assertRaisesRegex(prepare.PrepareError, "app/d.tsx holds the anchor text and is not UTF-8"):
+            prepare._delete_text(root, {**item, "count": 1})
+
     def test_a_declaration_that_matches_nothing_stops_the_preparation(self) -> None:
         cases = (
             ({"withhold": "docs/gone.md"}, "matches nothing in the working copy"),
             ({"withhold": "skills/alpha/scripts/gone.py"}, "matches nothing in the copied skills"),
             ({"delete_text": [{"file": "docs/development.md", "text": "absent"}]}, "0 time"),
+            ({"delete_text": [{"file": "docs/*.md", "text": "absent"}]}, r"docs/\*\.md \(\d+ file\(s\)\) holds the anchor text 0 time"),
             ({"reduce_screen_maps": [{"dir": "docs/none"}]}, "not a directory"),
             ({"withhold": "docs/*/test_notes.md"}, "matches nothing in the working copy"),
         )

@@ -315,6 +315,16 @@ review opens every state at every form factor in at least one scheme, and every 
 the other scheme at one form factor or more for the colour-dependent rules (UX-5 and
 M3-4); it names each golden it leaves out.
 
+A known-findings file can hold thousands of rows, because a check writes one row per
+rule, state, form factor, locale and element. Count the rows before reading the file.
+Above about a hundred rows, aggregate the file with a short script and read its output,
+never the rows one by one. The script groups the rows by rule and by element pattern,
+which is the element's name without its quoted text and its ordinal. For each group it
+prints the states, the form factors, the number of rows, the highest waived value, and
+the number of rows whose approval reads `pending`. Print the rows of a single group only
+when a judgment needs them. Write the script and its output to the session's scratch
+directory, never into the repository.
+
 When the surface has no state table or no goldens, review its source and the screen map
 for the judgment rules only, and name the measurable rules the review could not judge.
 
@@ -338,10 +348,24 @@ surface's structure as a whole, never as the finding about a single region.
 
 A finding the known-findings file waives is known, not new, up to the waived value; a
 value above the waived value is a new finding. A row whose approval reads `pending` waives
-its finding for the check, as the generic guidelines say, but records no owner approval:
-its finding goes in the findings table, caught by the row's check, and its Finding cell
-states that the row awaits the owner's approval. A departure a design note justifies by
-rule ID is reported as known, with the note's path.
+its finding for the check, as the generic guidelines say, but records no owner approval,
+and the known-findings summary counts it as pending. A departure a design note justifies
+by rule ID is reported as known, with the note's path.
+
+A known finding takes a row of its own in the findings table only when it bears on a
+judgment of this review. It does so in three cases:
+
+- The review opens a golden that shows the pattern and judges that a user meets a defect
+  there, such as a label hidden under a control or a sentence printed three times, so the
+  review proposes an issue for it.
+- The finding is evidence for a judgment finding in the same region, such as an
+  inventory count over budget in a region with a UX-10 finding about a second scope.
+- The measured value exceeds the waived value, which makes the finding new.
+
+Such a finding takes one row for the defect, with every state and form factor of its
+group in the row's cells, and its Caught by cell names the check. Every other known
+finding appears in the known-findings summary alone. For each pattern of the summary,
+open at least one golden that shows it before placing it in either table.
 
 ### 3. Report
 
@@ -383,11 +407,32 @@ State lists every state-table name in backticks, followed by `(source)`. When no
 renders the region, State reads `no state`, and the row proposes the state-table row that
 would show it.
 
-List the known findings after the table, then give the coverage line, naming what was
-read and what was skipped. The line counts the goldens opened against the surface's
-total, names each golden left out, or the plan's rule that leaves it out, and never
-counts a golden that was not opened. The proposed issues follow the coverage line, and
-the report ends with the question to the owner, as the next step describes.
+After the findings table, summarise the known findings by pattern in a second table,
+under the heading "Known findings", with one row per rule and pattern and never one row
+per row of the file:
+
+| Rule | Pattern | States | Count | Highest value |
+|---|---|---|---|---|
+
+- Pattern names the screen-map region in backticks when every element of the group sits
+  in one region, and otherwise the element pattern as the script grouped it.
+- States lists the group's states, or gives their number when the group covers every
+  state of the state table.
+- Count is the number of rows in the group, followed by the number that read `pending`,
+  such as `112 (40 pending)`.
+- Highest value is the largest waived value in the group, with the rule's unit.
+
+A sentence before the summary gives the file's total row count and names the patterns
+that the findings table lists as rows of their own. The summary's header differs from
+the findings table's on purpose, so that a tool reading the findings table does not read
+the summary as findings. A surface with fewer than about twenty known findings may give
+each its own row of the summary.
+
+Then give the coverage line, naming what was read and what was skipped. The line counts
+the goldens opened against the surface's total, names each golden left out, or the plan's
+rule that leaves it out, and never counts a golden that was not opened. The proposed
+issues follow the coverage line, and the report ends with the question to the owner, as
+the next step describes.
 
 ### 4. Propose the issues
 

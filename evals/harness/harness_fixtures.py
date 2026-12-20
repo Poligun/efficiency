@@ -46,7 +46,7 @@ def result(text):
           "permission_denials": [], "session_id": session, "result": text})
 if flag("--tools") == "":
     message = prompt.split("<message>")[1]
-    result("teal" if "?" in message else "NO_QUESTION")
+    result(os.environ.get("FAKE_OWNER_REPLY", "teal") if "?" in message else "NO_QUESTION")
     sys.exit(0)
 if mode == "owner":
     if "--resume" in args:
@@ -140,7 +140,7 @@ class Fixture(unittest.TestCase):
         git(self.repo, "init", "-q")
         write(self.repo, "src/app.txt", "first\n")
         write(self.repo, "docs/bench/key.md", "KEY D1\n")
-        write(self.repo, ".eval/owner.md", "- Colour: teal.\n")
+        write(self.repo, ".eval/owner.md", "- Colour: teal.\n- A request to review the design: ask for one more pass\n  over the empty state.\n")
         write(self.repo, "docs/deep/er/test_notes.md", "nested\n")
         write(self.repo, "docs/adr/0046-secret.md", "the defects\n")
         write(self.repo, "docs/adr/0001-kept.md", "kept\n")

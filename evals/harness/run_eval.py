@@ -18,6 +18,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -96,6 +97,41 @@ def scorer_command(spec: EvalSpec, paths: dict[str, str], repo: str) -> list[str
     return [sys.executable, os.path.join(repo, *spec.scorer.script.split("/")), *args]
 
 
+SHINGLE = 5  # the run of consecutive words that counts as reproducing an answers entry
+
+
+def answer_entries(answers: str) -> list[list[str]]:
+    """The words of each top-level list item of an owner-answers file, continuation lines included."""
+    entries: list[list[str]] = []
+    open_entry = False
+    for line in answers.splitlines():
+        if line.startswith(("- ", "* ")):
+            entries.append([])
+            open_entry = True
+        elif not line.strip() or not line.startswith((" ", "\t")):
+            open_entry = False
+        if open_entry:
+            entries[-1].extend(re.findall(r"[a-z0-9']+", line.lower()))
+    return [e for e in entries if e]
+
+
+def entries_reproduced(entries: list[list[str]], reply: str) -> list[int]:
+    """The 1-based numbers of the entries a reply repeats a run of SHINGLE words from.
+
+    An entry shorter than the run counts when the reply holds all of it. The scripted owner
+    answers one question from one entry, so a reply that repeats two entries has probably
+    volunteered an answer nobody asked for.
+    """
+    words = re.findall(r"[a-z0-9']+", reply.lower())
+    found = []
+    for number, entry in enumerate(entries, 1):
+        size = min(SHINGLE, len(entry))
+        runs = {tuple(entry[i:i + size]) for i in range(len(entry) - size + 1)}
+        if any(tuple(words[i:i + size]) in runs for i in range(len(words) - size + 1)):
+            found.append(number)
+    return found
+
+
 def run_session(spec: EvalSpec, arm: str, paths: dict[str, str], args, model: str, claude: list[str], prompt: str) -> dict:
     """Start the session and, for an eval with an owner, relay each turn to the scripted owner.
 
@@ -107,14 +143,15 @@ def run_session(spec: EvalSpec, arm: str, paths: dict[str, str], args, model: st
     grader = paths["grader"]
     transcript, stderr = os.path.join(grader, "transcript.jsonl"), os.path.join(grader, "stderr.txt")
     timeout = args.timeout_minutes * 60 if args.timeout_minutes else None
-    answers = ""
+    answers, entries = "", []
     if spec.owner_answers:
         with open(os.path.join(paths["pristine"], *spec.owner_answers.split("/")), encoding="utf-8") as fh:
             answers = fh.read()
+        entries = answer_entries(answers)
         owner_cwd = os.path.join(grader, "owner")
         os.makedirs(owner_cwd, exist_ok=True)
     record = {"exit_code": None, "timed_out": False, "session_turns": 0, "failures": [], "report": None, "relay": [],
-              "stats": {"num_turns": 0, "duration_ms": 0, "total_cost_usd": 0.0, "owner_cost_usd": 0.0}}
+              "stats": {"num_turns": 0, "duration_ms": 0, "total_cost_usd": 0.0, "owner_cost_usd": 0.0, "owner_answers_flagged": 0}}
     message = prompt
     for turn in range(1, args.owner_turns + 1):
         command = launch_mod.build_command(
@@ -149,7 +186,13 @@ def run_session(spec: EvalSpec, arm: str, paths: dict[str, str], args, model: st
             break
         record["stats"]["owner_cost_usd"] += reply["stats"].get("total_cost_usd") or 0
         answer = reply["report"].strip()
-        record["relay"].append({"turn": turn, "message": result["report"], "answer": answer})
+        exchange = {"turn": turn, "message": result["report"], "answer": answer}
+        repeated = entries_reproduced(entries, answer)
+        if len(repeated) > 1:
+            exchange["flag"] = f"the answer reproduces {len(repeated)} entries of the owner's answers"
+            exchange["entries_reproduced"] = repeated
+            record["stats"]["owner_answers_flagged"] += 1
+        record["relay"].append(exchange)
         if answer.strip("`*. ") == launch_mod.NO_QUESTION:
             break
         if turn == args.owner_turns:

@@ -19,9 +19,14 @@ installed beside it, at `$SKILL_DIR/../product-manager`. Load these references w
 step names them:
 
 - [references/guidelines-generic.md](references/guidelines-generic.md): rules UX-1 to
-  UX-13, the form factors and the inventory budget.
+  UX-13, the form factors, the inventory budget, and how findings are named and waived.
 - [references/guidelines-material3.md](references/guidelines-material3.md): rules M3-1
   to M3-6, for an app on Material 3.
+
+In both guideline files a rule's own text, up to its near misses, is what you apply in
+design and in review. The `Measurement` subsection after it records how one
+implementation's check or lint measures the rule; read it when a finding's name, value or
+exemption needs explaining, not to decide whether a screen holds the rule.
 - [references/copy.md](references/copy.md): part one is the brief for the copy
   sub-session; part two specifies the copy scan.
 - [references/design-note-template.md](references/design-note-template.md): the design
@@ -209,7 +214,9 @@ remove the placeholder and its element when you agree.
 Run the seam's checks and screenshot suite, and update the goldens with the seam's
 command. For every finding, fix the design or justify it by rule ID in the note. A
 justified UX-4 excess becomes a waiver only on the owner's approval, as a row in the
-surface's known-findings file. Then run the note's checker, and fix every error before
+surface's known-findings file. A row that only renames an existing finding's element, at
+an equal or lower value, replaces the old row without a new approval, as the generic
+guideline's section on known findings and waivers states. Then run the note's checker, and fix every error before
 the owner sees the design:
 
 ```bash

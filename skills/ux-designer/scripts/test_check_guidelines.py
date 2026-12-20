@@ -40,14 +40,22 @@ NEAR_MISSES = ("A reviewer leaves these near misses alone:\n\n"
                "- A near miss.\n\n")
 
 
+MEASUREMENT = ("#### Measurement (example-app, as of 2026-12-19, 0a1b2c3)\n\n"
+               "What the program inspects.\n\n")
+
+
 def rule(rule_id: str, enforcement: str | None = None, text: str | None = None,
-         near_misses: str = NEAR_MISSES) -> str:
-    """One rule section; text and enforcement default to the ADR's."""
+         near_misses: str = NEAR_MISSES, measurement: str | None = None,
+         body: str = "The body of the rule.\n\n") -> str:
+    """One rule section; text and enforcement default to the ADR's, and the
+    measurement subsection to one for every rule but a judgment rule."""
     adr_text, adr_enforcement = cg.ADR_RULES.get(rule_id, ("A new rule", None))
     text = adr_text if text is None else text
     enforcement = adr_enforcement if enforcement is None else enforcement
+    if measurement is None:
+        measurement = "" if enforcement == "judgment" else MEASUREMENT
     return (f"### {rule_id}: {text}\n\nEnforced by: {enforcement}.\n\n"
-            f"The body of the rule.\n\n{near_misses}")
+            f"{body}{near_misses}{measurement}")
 
 
 def files(skip: tuple[str, ...] = (), extra_generic: str = "",
@@ -211,6 +219,136 @@ class TestFailures(unittest.TestCase):
         extra = "### UX-14: A rule\n\nEnforced by:\n\n" + NEAR_MISSES
         errors = self.errors(*files(extra_generic=extra))
         self.assertTrue(any("empty 'Enforced by:'" in e for e in errors))
+
+
+class TestMeasurement(unittest.TestCase):
+    """The split of a rule into its rule part and one measurement subsection."""
+
+    def errors(self, generic, material3):
+        report = cg.check(generic, material3)
+        self.assertFalse(report.ok)
+        return report.errors
+
+    def replaced(self, rule_id, **changes):
+        generic, material3 = files(skip=(rule_id,))
+        section = rule(rule_id, **changes)
+        if rule_id.startswith("UX-"):
+            return generic + section, material3
+        return generic, material3 + section
+
+    def test_real_files_carry_one_measurement_per_enforced_rule(self):
+        rules = (cg.parse_rules(read(cg.GENERIC), "generic")
+                 + cg.parse_rules(read(cg.MATERIAL3), "material3"))
+        for parsed in rules:
+            expected = 0 if parsed.enforcement == "judgment" else 1
+            self.assertEqual(len(parsed.measurements), expected, parsed.rule_id)
+
+    def test_check_rule_without_measurement(self):
+        errors = self.errors(*self.replaced("UX-1", measurement=""))
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("measurement: UX-1"))
+        self.assertIn("has 0 measurement subsections", errors[0])
+
+    def test_lint_rule_without_measurement(self):
+        errors = self.errors(*self.replaced("M3-4", measurement=""))
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("measurement: M3-4"))
+
+    def test_two_measurement_subsections(self):
+        errors = self.errors(*self.replaced(
+            "UX-2", measurement=MEASUREMENT + MEASUREMENT))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("has 2 measurement subsections", errors[0])
+
+    def test_judgment_rule_with_measurement(self):
+        errors = self.errors(*self.replaced("UX-9", measurement=MEASUREMENT))
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("measurement: UX-9"))
+        self.assertIn("judgment rule", errors[0])
+
+    def test_judgment_rule_keeps_its_other_subsections(self):
+        generic, material3 = self.replaced(
+            "M3-6", measurement="#### Containment\n\nGuidance.\n\n")
+        self.assertTrue(cg.check(generic, material3).ok)
+
+    def test_heading_without_date_and_commit(self):
+        errors = self.errors(*self.replaced(
+            "UX-5", measurement="#### Measurement\n\nDetail.\n\n"))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("is not of the form", errors[0])
+
+    def test_heading_without_commit(self):
+        heading = "#### Measurement (example-app, as of 2026-12-19)\n\nDetail.\n\n"
+        errors = self.errors(*self.replaced("UX-5", measurement=heading))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("is not of the form", errors[0])
+
+    def test_heading_with_an_impossible_date(self):
+        heading = ("#### Measurement (example-app, as of 2026-13-40, 0a1b2c3)"
+                   "\n\nDetail.\n\n")
+        errors = self.errors(*self.replaced("M3-1", measurement=heading))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'2026-13-40' is not a date", errors[0])
+
+    def test_heading_with_a_commit_that_is_no_hash(self):
+        heading = ("#### Measurement (example-app, as of 2026-12-19, main)"
+                   "\n\nDetail.\n\n")
+        errors = self.errors(*self.replaced("M3-1", measurement=heading))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("is not of the form", errors[0])
+
+    def test_empty_measurement_subsection(self):
+        heading = "#### Measurement (example-app, as of 2026-12-19, 0a1b2c3)\n\n"
+        errors = self.errors(*self.replaced("M3-2", measurement=heading))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("empty measurement subsection", errors[0])
+
+    def test_measurement_at_the_wrong_level_does_not_count(self):
+        heading = ("##### Measurement (example-app, as of 2026-12-19, 0a1b2c3)"
+                   "\n\nDetail.\n\n")
+        errors = self.errors(*self.replaced("UX-3", measurement=heading))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("has 0 measurement subsections", errors[0])
+
+    def test_near_misses_after_the_measurement_heading(self):
+        errors = self.errors(*self.replaced(
+            "UX-4", near_misses=MEASUREMENT, measurement=NEAR_MISSES))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("after its measurement heading", errors[0])
+
+    def test_rule_part_without_text(self):
+        errors = self.errors(*self.replaced("UX-12", body=""))
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("measurement: UX-12"))
+        self.assertIn("no rule text", errors[0])
+
+    def test_rule_text_only_in_the_measurement_does_not_count(self):
+        errors = self.errors(*self.replaced("UX-6", body=""))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("no rule text", errors[0])
+
+    def test_shared_section_measurement_is_held_to_the_form(self):
+        extra = "## Form factors\n\n### Measurement (example-app)\n\nDetail.\n"
+        generic, material3 = files()
+        errors = self.errors(extra + generic, material3)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("measurement: generic line 3"))
+
+    def test_shared_section_measurement_in_form_passes(self):
+        extra = ("## Form factors\n\n### Measurement (example-app, as of "
+                 "2026-12-19, 0a1b2c3d4e5f)\n\nDetail.\n")
+        generic, material3 = files()
+        self.assertTrue(cg.check(extra + generic, material3).ok)
+
+    def test_measurement_heading_in_a_fence_ignored(self):
+        fence = "```markdown\n#### Measurement\n```\n"
+        self.assertTrue(cg.check(*files(extra_material3=fence)).ok)
+
+    def test_new_check_rule_needs_a_measurement(self):
+        extra = rule("UX-14", "check `focus-order`", measurement="")
+        errors = self.errors(*files(extra_generic=extra))
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("measurement: UX-14"))
 
 
 class TestBudget(unittest.TestCase):

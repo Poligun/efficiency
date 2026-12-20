@@ -20,12 +20,26 @@ names. The script reads the two guideline files and reports these failures:
 - budget: an inventory budget table that is missing, lacks or repeats one of
   the four (surface, state) rows, or holds a maximum that is not a positive
   integer
+- measurement: a rule that a check or a lint enforces without exactly one
+  measurement subsection, a judgment rule with one, a measurement heading
+  that does not name an implementation, a date and a commit, an empty
+  measurement subsection, a near-miss list that sits after the measurement
+  heading, or a rule part with no text of its own
+
+Each rule holds two kinds of text (issue #76). The rule part comes first:
+the Enforced by line, the rule's own text and its near misses. A rule that a
+check or a lint enforces then carries one level-4 subsection headed
+"#### Measurement (<implementation>, as of <YYYY-MM-DD>, <commit>)", which
+holds one implementation's measurement detail. A judgment rule carries none.
+A shared section uses the same heading one level up, and every heading that
+starts with "Measurement" is held to that form.
 
 A new rule that continues its family is allowed and is listed as a note, so the
 session that owns the ADR can add it to the table.
 
 A rule heading is a level-3 heading of the form "### UX-1: <rule>". Its section
-runs to the next heading of level 1 to 3. Headings inside fenced code blocks,
+runs to the next heading of level 1 to 3, so it includes the rule's level-4
+subsections. Headings inside fenced code blocks,
 opened by ``` or ~~~, are ignored.
 
 Usage:
@@ -36,6 +50,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import datetime
 import os
 import re
 import sys
@@ -97,6 +112,18 @@ ENFORCED_BY = re.compile(r"^Enforced by:\s*(.*?)\s*$")
 NEAR_MISS_INTRO = "A reviewer leaves these near misses alone:"
 LIST_ITEM = re.compile(r"^\s*[-*]\s+\S")
 
+# A heading whose text starts with "Measurement", at any level, and the one
+# form such a heading may take: the implementation, the date it was read and
+# the commit it was read at.
+HEADING = re.compile(r"^(#{1,6})\s+(\S.*?)\s*$")
+MEASUREMENT_START = re.compile(r"^Measurement\b")
+MEASUREMENT = re.compile(r"^Measurement \(([^,()]*[^,()\s]), as of "
+                         r"(\d{4}-\d{2}-\d{2}), ([0-9a-f]{7,40})\)$")
+MEASUREMENT_FORM = ("'Measurement (<implementation>, as of <YYYY-MM-DD>, "
+                    "<commit>)'")
+RULE_MEASUREMENT_LEVEL = 4
+JUDGMENT = "judgment"
+
 BUDGET_SECTION = "## Inventory budget"
 BUDGET_HEADER = ["Surface", "State", "Interactive elements", "Messages", "Words"]
 BUDGET_KEYS = {("page", "base"), ("page", "dialog"),
@@ -114,6 +141,13 @@ class Rule:
     line: int
     enforcement: str | None
     near_misses: bool
+    # Line numbers, 1-based: the near-miss intro, and each level-4
+    # measurement heading of the section with whether text follows it.
+    near_miss_line: int | None = None
+    measurements: list[tuple[int, bool]] = field(default_factory=list)
+    # Whether the rule part holds text besides the Enforced by line and the
+    # near-miss list.
+    rule_text: bool = True
 
 
 @dataclass
@@ -179,18 +213,103 @@ def parse_rules(text: str, file: str) -> list[Rule]:
             break
 
         near_misses = False
-        for position, (_, line) in enumerate(section):
+        near_miss_line = None
+        for position, (number, line) in enumerate(section):
             if line.strip() != NEAR_MISS_INTRO:
                 continue
             rest = [l for _, l in section[position + 1:] if l.strip()]
             near_misses = bool(rest) and bool(LIST_ITEM.match(rest[0]))
+            near_miss_line = number + 1
             break
+
+        # The level-4 headings split the section: the rule part runs to the
+        # first of them, and each measurement subsection to the next.
+        subheadings = [(i, HEADING.match(line)) for i, line in section
+                       if HEADING.match(line)]
+        measurements = []
+        for position, (number, heading) in enumerate(subheadings):
+            if not (len(heading.group(1)) == RULE_MEASUREMENT_LEVEL
+                    and MEASUREMENT_START.match(heading.group(2))):
+                continue
+            stop = (subheadings[position + 1][0]
+                    if position + 1 < len(subheadings) else end)
+            body = any(line.strip() for i, line in section
+                       if number < i < stop)
+            measurements.append((number + 1, body))
+
+        part_end = subheadings[0][0] if subheadings else end
+        stop = part_end if near_miss_line is None else min(
+            part_end, near_miss_line - 1)
+        rule_text = any(
+            line.strip() and not ENFORCED_BY.match(line)
+            for i, line in section if i < stop)
 
         family, digits = match.group(1), match.group(2)
         rules.append(Rule(f"{family}-{int(digits)}", family, int(digits),
                           digits, match.group(3), file, index + 1,
-                          enforcement, near_misses))
+                          enforcement, near_misses, near_miss_line,
+                          measurements, rule_text))
     return rules
+
+
+def measurement_headings(text: str, file: str) -> list[str]:
+    """Problems with the form of the headings that start with "Measurement",
+    at any level: each names an implementation, a real date and a commit."""
+    lines = text.splitlines()
+    outside = unfenced(lines)
+    problems = []
+    for index, line in enumerate(lines):
+        heading = HEADING.match(line) if outside[index] else None
+        if not heading or not MEASUREMENT_START.match(heading.group(2)):
+            continue
+        where = f"{file} line {index + 1}"
+        found = MEASUREMENT.match(heading.group(2))
+        if not found:
+            problems.append(f"{where}: '{heading.group(2)}' is not of the "
+                            f"form {MEASUREMENT_FORM}")
+            continue
+        try:
+            datetime.date.fromisoformat(found.group(2))
+        except ValueError:
+            problems.append(f"{where}: '{found.group(2)}' is not a date")
+    return problems
+
+
+def check_structure(rule: Rule, where: str, enforcement: str | None
+                    ) -> list[str]:
+    """Problems with one rule's split into a rule part and a measurement
+    subsection. `enforcement` is what enforces the rule: its own Enforced by
+    line, so a line that differs from the ADR's is reported once, as an
+    enforcement problem, or the ADR's where the line is missing."""
+    problems = []
+    if not rule.rule_text:
+        problems.append(f"{where} has no rule text between its 'Enforced "
+                        "by:' line and its near misses")
+    if enforcement is None:
+        return problems
+    count = len(rule.measurements)
+    if normalize(enforcement).lower() == JUDGMENT:
+        if count:
+            problems.append(f"{where} is a judgment rule and has a "
+                            "measurement subsection (line "
+                            f"{rule.measurements[0][0]}); no program "
+                            "measures it")
+        return problems
+    if count != 1:
+        problems.append(f"{where} is enforced by {normalize(enforcement)} "
+                        f"and has {count} measurement subsections; it needs "
+                        f"exactly one, headed '#### ' + {MEASUREMENT_FORM}")
+        return problems
+    line, body = rule.measurements[0]
+    if not body:
+        problems.append(f"{where} has an empty measurement subsection "
+                        f"(line {line})")
+    if rule.near_miss_line is not None and rule.near_miss_line > line:
+        problems.append(f"{where} lists its near misses (line "
+                        f"{rule.near_miss_line}) after its measurement "
+                        f"heading (line {line}); they belong to the rule "
+                        "part")
+    return problems
 
 
 def parse_budget(text: str) -> tuple[list[dict[str, object]], list[str]]:
@@ -303,6 +422,13 @@ def check(generic: str, material3: str,
         if not rule.near_misses:
             report.errors.append(f"near misses: {where} has no list after "
                                  f"'{NEAR_MISS_INTRO}'")
+        report.errors.extend(
+            f"measurement: {problem}" for problem in check_structure(
+                rule, where, rule.enforcement or enforcement))
+
+    for text, file in ((generic, "generic"), (material3, "material3")):
+        report.errors.extend(f"measurement: {problem}"
+                             for problem in measurement_headings(text, file))
 
     for family in FAMILY_FILE:
         known = sorted(int(i.split("-")[1]) for i in adr_rules
@@ -332,7 +458,9 @@ def format_report(report: Report,
     if report.ok:
         lines.append(f"ok: all {len(adr_rules)} rule IDs of ADR 0046 appear "
                      "once, in the right file, with the ADR's text and "
-                     "enforcement; the budget table parses")
+                     "enforcement; each rule that a check or a lint enforces "
+                     "has one measurement subsection and each judgment rule "
+                     "none; the budget table parses")
     else:
         lines.append(f"FAIL: {len(report.errors)} problem(s)")
         lines.extend(f"  {error}" for error in report.errors)

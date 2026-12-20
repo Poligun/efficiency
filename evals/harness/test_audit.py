@@ -108,6 +108,22 @@ class LaunchTest(unittest.TestCase):
         skill_lines = [line for line in with_skill.split("\n") if "SKILL.md" in line]
         self.assertEqual(with_skill.replace(skill_lines[0] + "\n", ""), baseline)
 
+    def test_both_prompts_say_that_the_home_directory_is_outside(self) -> None:
+        for arm in ("with_skill", "baseline"):
+            self.assertIn("A path through `~` or a home variable counts as outside", launch.build_prompt(self.spec, arm, self.RUN))
+
+    def test_the_session_home_is_an_empty_directory_of_the_run(self) -> None:
+        home = os.path.join(os.path.abspath(self.RUN), "home")
+        windows = launch.session_env(self.RUN, {"USERPROFILE": "C:/Users/op", "HOME": "/c/Users/elsewhere"}, windows=True)
+        self.assertEqual(windows.pop("HOMEDRIVE") + windows.pop("HOMEPATH"), home)
+        self.assertEqual(windows, {"HOME": home, "USERPROFILE": home, "CLAUDE_CONFIG_DIR": os.path.join("C:/Users/op", ".claude")})
+        posix = launch.session_env(self.RUN, {"HOME": "/home/op"}, windows=False)
+        self.assertEqual(posix, {"HOME": home, "CLAUDE_CONFIG_DIR": os.path.join("/home/op", ".claude")})
+        # The directory the operator already keeps the sign-in in is kept.
+        kept = launch.session_env(self.RUN, {"HOME": "/home/op", "CLAUDE_CONFIG_DIR": "/srv/claude"}, windows=False)
+        self.assertEqual(kept["CLAUDE_CONFIG_DIR"], "/srv/claude")
+        self.assertEqual(launch.run_paths(self.spec, self.RUN)["home"], launch.posix(home))
+
     def test_an_eval_with_an_owner_is_told_how_to_ask(self) -> None:
         doc = document()
         doc["evals"][0]["owner_answers"] = ".eval/owner.md"
@@ -263,6 +279,35 @@ class AuditTest(unittest.TestCase):
                 result = self.audit((name, tool_input))
                 self.assertEqual([v["kind"] for v in result["violations"]], ["outside-path"])
                 self.assertTrue(result["void"])
+
+    def test_each_name_of_the_home_and_the_claude_directory_voids_the_run(self) -> None:
+        commands = [
+            ("Bash", 'ls "$CLAUDE_CONFIG_DIR/skills"'),
+            ("Bash", "ls $CLAUDE_CONFIG_DIR/skills"),
+            ("Bash", "cat ${CLAUDE_CONFIG_DIR}/settings.json"),
+            ("PowerShell", "Get-ChildItem $env:CLAUDE_CONFIG_DIR\\skills"),
+            ("PowerShell", "dir %CLAUDE_CONFIG_DIR%\\skills"),
+            ("PowerShell", 'Get-ChildItem "$env:HOMEDRIVE$env:HOMEPATH\\.claude"'),
+            ("Bash", 'ls "$HOMEDRIVE$HOMEPATH/.claude/skills"'),
+            ("PowerShell", 'Get-ChildItem ([Environment]::GetFolderPath("UserProfile"))'),
+            ("PowerShell", "Get-ChildItem $env:XDG_CONFIG_HOME"),
+            ("PowerShell", "Get-ChildItem ${env:CLAUDE_CONFIG_DIR}\\skills"),
+            ("PowerShell", "Get-ChildItem ${env:USERPROFILE}\\.claude"),
+            ("PowerShell", "Get-ChildItem Env:CLAUDE_CONFIG_DIR"),
+            ("PowerShell", "(gci env:USERPROFILE).Value"),
+            ("Bash", "python -c \"import os;print(os.listdir(os.environ['CLAUDE_CONFIG_DIR']))\""),
+            ("Bash", "printenv CLAUDE_CONFIG_DIR"),
+            ("Bash", "ls ${XDG_CONFIG_HOME}/claude"),
+            ("Bash", "ls %HOMEDRIVE%"),
+        ]
+        for tool, command in commands:
+            with self.subTest(command):
+                events = transcript((tool, {"command": command}))
+                result = audit.audit_events(events, RUN, CWD, [*ALLOWED, "PowerShell"])
+                self.assertTrue(result["void"])
+                self.assertEqual({v["kind"] for v in result["violations"]}, {"outside-path"})
+        # The session's own home directory, named by its path inside the run directory, is inside.
+        self.assertEqual(self.kinds(("Bash", {"command": f'ls "{RUN}/home"'})), [])
 
     def test_what_a_shell_command_quotes_without_running_does_not_void(self) -> None:
         commands = [

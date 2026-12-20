@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -191,6 +192,43 @@ class EndToEndTest(Fixture):
         code, _, _ = self.main("--runs", "1", "--arms", "baseline")
         self.assertEqual(code, 0)
         self.assertEqual(self.record("baseline")["diff"], {"added": ["new.txt"], "removed": [], "changed": ["src/app.txt"]})
+
+    def test_the_session_runs_with_an_empty_home_inside_the_run_directory(self) -> None:
+        os.environ["FAKE_CLAUDE_MODE"] = "home"
+        with mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)  # the operator's own setting would be kept
+            code, _, err = self.main("--runs", "1")
+        self.assertEqual(code, 0, err)
+        for arm in ("with_skill", "baseline"):
+            home = self.run_dir(arm) + "/home"
+            seen_home, config = self.read(self.grader(arm, "run-1", "report.md"))[len("FINDING "):].strip().split("|")
+            self.assertEqual(os.path.normcase(os.path.realpath(seen_home)), os.path.normcase(os.path.realpath(home)))
+            self.assertEqual(os.listdir(home), [])
+            # The sign-in is read from the operator's own Claude directory, which is not copied.
+            self.assertEqual(os.path.basename(config), ".claude")
+            self.assertNotIn(os.path.normcase(os.path.realpath(self.out)), os.path.normcase(os.path.realpath(config)))
+            self.assertTrue(self.record(arm)["home_override"])
+            env = json.loads(self.read(self.grader(arm, "run-1", "command.json")))["env"]
+            windows = ["USERPROFILE", "HOMEDRIVE", "HOMEPATH"] if os.name == "nt" else []
+            self.assertEqual(sorted(env), sorted(["HOME", "CLAUDE_CONFIG_DIR", *windows]))
+
+    def test_a_config_directory_the_operator_set_is_kept(self) -> None:
+        os.environ["FAKE_CLAUDE_MODE"] = "home"
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": os.path.join(self.tmp, "operator-config")}):
+            code, _, err = self.main("--runs", "1", "--arms", "baseline")
+        self.assertEqual(code, 0, err)
+        config = self.read(self.grader("baseline", "run-1", "report.md")).strip().split("|")[1]
+        self.assertEqual(os.path.basename(config), "operator-config")
+
+    def test_no_home_override_leaves_the_environment_alone(self) -> None:
+        os.environ["FAKE_CLAUDE_MODE"] = "home"
+        code, _, err = self.main("--runs", "1", "--arms", "baseline", "--no-home-override")
+        self.assertEqual(code, 0, err)
+        seen_home = self.read(self.grader("baseline", "run-1", "report.md"))[len("FINDING "):].split("|")[0]
+        self.assertEqual(seen_home, os.path.expanduser("~").replace("\\", "/"))
+        self.assertFalse(self.record("baseline")["home_override"])
+        self.assertNotIn("env", json.loads(self.read(self.grader("baseline", "run-1", "command.json"))))
+        self.assertFalse(os.path.exists(self.run_dir("baseline") + "/home"))
 
     def test_a_report_the_scorer_cannot_parse_is_marked_unscored(self) -> None:
         os.environ["FAKE_CLAUDE_MODE"] = "unparsed"

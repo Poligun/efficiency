@@ -150,14 +150,19 @@ def run_session(spec: EvalSpec, arm: str, paths: dict[str, str], args, model: st
         entries = answer_entries(answers)
         owner_cwd = os.path.join(grader, "owner")
         os.makedirs(owner_cwd, exist_ok=True)
+    env = None
+    if not args.no_home_override:
+        env = launch_mod.session_env(paths["run_dir"])
+        os.makedirs(env["HOME"], exist_ok=True)
     record = {"exit_code": None, "timed_out": False, "session_turns": 0, "failures": [], "report": None, "relay": [],
+              "home_override": env is not None,
               "stats": {"num_turns": 0, "duration_ms": 0, "total_cost_usd": 0.0, "owner_cost_usd": 0.0, "owner_answers_flagged": 0}}
     message = prompt
     for turn in range(1, args.owner_turns + 1):
         command = launch_mod.build_command(
             spec, arm, paths["run_dir"], model, claude, args.max_budget_usd, paths["session_id"], resume=turn > 1
         )
-        started = launch_mod.launch(command, message, paths["working_copy"], transcript, stderr, timeout)
+        started = launch_mod.launch(command, message, paths["working_copy"], transcript, stderr, timeout, env)
         record["session_turns"] = turn
         record["exit_code"], record["timed_out"] = started["exit_code"], started["timed_out"]
         result = audit_mod.turn_result(audit_mod.parse_events(started["output"]))
@@ -272,6 +277,8 @@ def one_run(spec: EvalSpec, arm: str, run: int, args, model: str, commit: str, c
     with open(os.path.join(grader, "prompt.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(prompt)
     described = {"cwd": launch_mod.posix(paths["working_copy"]), "command": command}
+    if not args.no_home_override:
+        described["env"] = launch_mod.session_env(paths["run_dir"])
     if spec.owner_answers:
         described["owner_command"] = launch_mod.build_owner_command(args.owner_model or model, claude)
     write_json(os.path.join(grader, "command.json"), described)
@@ -410,6 +417,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--claude", nargs="+", metavar="WORD", help="the claude executable and any leading arguments (default: the one on PATH)")
     run.add_argument("--timeout-minutes", type=float, default=90, help="stop a turn of a session after this long (default: 90; 0 for none)")
     run.add_argument("--max-budget-usd", type=float, help="pass --max-budget-usd to each turn of a session")
+    run.add_argument("--no-home-override", action="store_true",
+                     help="start each session with the operator's own home directory, not an empty one inside the run directory")
     run.add_argument("--repo", default=REPO, help=argparse.SUPPRESS)
     run.add_argument("--dry-run", action="store_true", help="prepare the directories and print each command; start nothing")
     run.set_defaults(func=cmd_run)

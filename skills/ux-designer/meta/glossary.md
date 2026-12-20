@@ -48,4 +48,6 @@ such as requirements, screen map, scope, design seam and design pass, are define
 - **Review mode**: the skill's second mode, which reads a shipped surface's state table,
   goldens, inventory, check results and known findings, reports each finding by rule ID
   with what caught it, and proposes `type/bug` issues for defects and `type/idea` issues
-  for restructures. It edits nothing.
+  for restructures. A second pass walks each state as its user and reports what blocks
+  or degrades the task although no rule names it, each as a row whose Rule cell reads
+  `none` and as a `type/idea` issue for a candidate rule. It edits nothing.

@@ -47,7 +47,13 @@ as JSON: an object {"findings": [...]} or a bare list, of objects with the keys 
 region, state, form_factor, element, caught_by and, optionally, scheme and finding; a
 value may be a string or a list of strings.
 
-  - Rule: the rule IDs the cell names, such as UX-10.
+  - Rule: the rule IDs the cell names, such as UX-10. A cell that starts with `none`,
+    `n/a`, `no rule` or a dash, or that holds one of them as an item between commas,
+    reports an observation that no rule names: it cites no rule, whatever else it
+    holds, so it matches a defect through its regions, is never preferred to another
+    match by its rule, and is credited only when the grader accepts it. The output lists
+    under `no_rule` every finding that cites no rule: such a cell, an empty cell and a
+    cell without a rule ID.
   - Region: the screen-map region IDs, in backticks; without backticks, the cell's
     items, separated by commas or by " and ". A finding with no region is unmatchable.
   - State: state names, plain or in backticks, and golden paths, from which the state
@@ -136,6 +142,7 @@ from dataclasses import dataclass, field
 FINDING_COLUMNS = ["rule", "region", "state", "form factor", "element", "caught by"]
 REQUIRED_FIELDS = ("rule", "regions", "finding")
 RULE_RE = re.compile(r"\b[A-Z][A-Z0-9]*-\d+\b")
+NO_RULE_RE = re.compile(r"^[\s`*_]*(?:none\b|n/a\b|no rule\b|[-\u2013\u2014](?=$|[\s`*_(]))", re.I)
 TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 CHECK_NAME_RE = re.compile(r"^(?:check|lint)s?\b[\s:`'\"*_]*([a-z0-9][a-z0-9_-]*)")
 PNG_RE = re.compile(r"[^\s`|,;()]+\.png", re.I)
@@ -330,7 +337,8 @@ def make_finding(index: int, cells: dict[str, str]) -> Finding:
         cells.get("finding", ""),
         cells.get("scheme", ""),
     )
-    f.rules = set(RULE_RE.findall(f.rule))
+    no_rule = any(NO_RULE_RE.match(item) for item in f.rule.split(","))
+    f.rules = set() if no_rule else set(RULE_RE.findall(f.rule))
     f.regions = region_ids(f.region)
     golden_states, golden_dirs = golden_parts(f.state)
     state_tokens = tokens(PNG_RE.sub(" ", f.state))
@@ -659,6 +667,7 @@ def score(
         "unmatched": unmatched,
         "unmatchable": unmatchable,
         "false_check_claims": sorted(false_checks),
+        "no_rule": sorted(f.index for f in findings if not f.rules),
         "findings": len(findings),
     }
 
@@ -695,6 +704,8 @@ def render_table(result: dict) -> str:
         f"{len(result['correct_extras'])} correct extra(s), {len(result['unmatched'])} unmatched, "
         f"{len(result['unmatchable'])} without a region."
     )
+    if result["no_rule"]:
+        out.append("Findings that cite no rule: " + ", ".join(f"#{i}" for i in result["no_rule"]) + ".")
     if result["false_check_claims"]:
         claims = ", ".join(f"#{i}" for i in result["false_check_claims"])
         out.append(f"Credited findings that claim a check the repository does not have, counted as review: {claims}.")
